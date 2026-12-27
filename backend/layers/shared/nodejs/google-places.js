@@ -226,7 +226,7 @@ async function ideasNear({ name, country, lat, lng }, { perQuery = 8, count = 6,
   const out = [];
   for (let i = 0; out.length < count && i < perQuery; i += 1) {
     for (const list of clean) {
-      if (list[i] && out.length < count && !out.some((o) => nearDuplicate(o, list[i]))) out.push(list[i]);
+      if (list[i] && out.length < count && !out.some((o) => nearDuplicate(o, list[i], name))) out.push(list[i]);
     }
   }
   return out;
@@ -235,12 +235,21 @@ async function ideasNear({ name, country, lat, lng }, { perQuery = 8, count = 6,
  * Two branches of one café, or two names for one sight (Dec 27: "Thom's Sourdough" twice in Hoi An,
  * "Hue Historic Citadel" + "Hue Imperial City"): same first two distinctive words, or within 250 m.
  */
-function nearDuplicate(a, b) {
-  if (a.location && b.location && KM(a.location, b.location) < 0.25) return true;
-  const key = (p) => norm(p.name).split(' ').filter((w) => w.length > 2 && !GENERIC_WORDS.has(w)).slice(0, 2).join(' ');
+function nearDuplicate(a, b, town = '') {
+  const km = a.location && b.location ? KM(a.location, b.location) : null;
+  if (km !== null && km < 0.25) return true;
+  const townWords = new Set(norm(town).split(' '));
+  const key = (p) => SAME_SITE.reduce((t, [re, word]) => t.replace(re, word), ` ${norm(p.name)} `)
+    .split(' ').filter((w) => w.length > 2 && !GENERIC_WORDS.has(w) && !townWords.has(w)).slice(0, 2).join(' ');
   const ka = key(a);
-  return ka.length > 3 && ka === key(b);
+  if (ka.length <= 3 || ka !== key(b)) return false;
+  // One shared word ("citadel") is only the same place when it is close by.
+  return ka.includes(' ') || km === null || km < 3;
 }
+/** Names that mean one big site: Hue's "Historic Citadel" = "Imperial City" = "Đại Nội". */
+const SAME_SITE = [
+  [/ (historic |ancient |royal |imperial )?(citadel|imperial city|forbidden city|imperial palace|royal palace|dai noi|kinh thanh) /g, ' citadel '],
+];
 const score = (p) => (p.rating || 4) * Math.log10(10 + (p.reviews || 0));
 
 /** Short-lived photo URL for a photo resource name (Place Photos). Live only — never store it. */
@@ -313,6 +322,6 @@ function mapsUrlFor(name, placeId) {
 
 module.exports = {
   enabled, searchText, checkPlace, ideasNear, photoUri, mapsUrlFor, details, KM, nameVariants,
-  passesBar, barReason, isFreeSight, sameName, normalize,
+  passesBar, barReason, isFreeSight, sameName, normalize, nearDuplicate,
   PLACE_ID_RE, PHOTO_NAME_RE, MIN_RATING, MIN_REVIEWS, CHECK_FIELDS, IDEA_FIELDS,
 };
