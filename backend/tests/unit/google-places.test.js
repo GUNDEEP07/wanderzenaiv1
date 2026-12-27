@@ -9,9 +9,11 @@ const path = require('path');
 process.env.GOOGLE_PLACES_API_KEY = 'test-key';
 const gp = require(path.join(__dirname, '../../layers/shared/nodejs/google-places.js'));
 
+// Each sample place gets its own spot (~1 km apart) unless the test sets one.
+let spot = 0;
 const place = (o) => ({
   id: `ChIJ${(o.n || 'x').replace(/\W/g, '')}0000000`, displayName: { text: o.n }, businessStatus: o.s || 'OPERATIONAL',
-  rating: o.r, userRatingCount: o.c, primaryType: o.t, types: [o.t], location: o.loc || { latitude: -45.03, longitude: 168.66 },
+  rating: o.r, userRatingCount: o.c, primaryType: o.t, types: [o.t], location: o.loc || { latitude: -45.03 + (spot += 0.01) % 0.2, longitude: 168.66 },
   googleMapsUri: `https://maps.google.com/?cid=${o.n}`, primaryTypeDisplayName: { text: o.t },
   photos: o.photo ? [{ name: `places/ChIJ${o.n.replace(/\W/g, '')}0000000/photos/AbCdEfGhIjKlMn`, authorAttributions: [{ displayName: 'Kyle Zhou', uri: 'https://maps.google.com/contrib/1' }] }] : undefined,
 });
@@ -106,4 +108,24 @@ test('details: fresh rating, weekday hours, photo per ID; bad IDs dropped; one f
   assert.equal(out.ChIJaostaaaaaaa1.rating, 4.6);
   assert.equal(f.calls.length, 2); // '../evil' never sent
   assert.match(f.calls[0].opts.headers['X-Goog-FieldMask'], /regularOpeningHours\.weekdayDescriptions/);
+});
+
+test('ideasNear drops near-duplicates (same café twice, two names for one sight)', async () => {
+  const at = (lat, lng) => ({ latitude: lat, longitude: lng });
+  const f = fakeFetch((url, opts, c) => {
+    const q = c.body.textQuery;
+    if (q.startsWith('local cafes')) return { places: [place({ n: "Thom's Sourdough Bakery & Coffee - Old town", t: 'bakery', r: 4.8, c: 2200, loc: at(15.877, 108.33) }), place({ n: "Thom's Sourdough Bakery", t: 'bakery', r: 4.8, c: 816, loc: at(15.89, 108.34) })] };
+    if (q.startsWith('hidden gems')) return { places: [place({ n: 'Hue Historic Citadel', t: 'historical_landmark', r: 4.5, c: 40234, loc: at(16.4698, 107.5786) }), place({ n: 'Hue Imperial City', t: 'historical_landmark', r: 4.6, c: 25096, loc: at(16.4700, 107.5790) })] };
+    return { places: [] };
+  });
+  const ideas = await gp.ideasNear({ name: 'Hoi An', country: 'Vietnam' }, { fetchImpl: f });
+  assert.deepEqual(ideas.map((p) => p.name), ["Thom's Sourdough Bakery & Coffee - Old town", 'Hue Historic Citadel']);
+});
+
+test('villages, streets and bridges are free sights; cafés and spas get the bar', () => {
+  const n = (o) => gp.normalize(place(o));
+  assert.equal(gp.passesBar(n({ n: 'Kim Long', t: 'sublocality', c: 0 })), true);
+  assert.equal(gp.passesBar(n({ n: 'Nguyen Dinh Chieu Walking Street', t: 'route', c: 3 })), true);
+  assert.equal(gp.passesBar(n({ n: 'Quiet spa', t: 'spa', r: 4.0, c: 300 })), false);
+  assert.equal(gp.isFreeSight(n({ n: 'Cafe', t: 'coffee_shop' })), false);
 });

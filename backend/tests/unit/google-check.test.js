@@ -53,7 +53,8 @@ test('slots skip generic names; kinds come from the activity text', () => {
   assert.ok(!s.includes('Your hotel'));
   assert.equal(kindOf(act('Coffee at Kea Cafe', 'Kea Cafe'), 'afternoonActivity'), 'cafe');
   assert.equal(kindOf(act("Stroll by the lake", 'x'), 'morningActivity'), 'nature');
-  assert.equal(kindOf(act('Visit the museum', 'x'), 'eveningActivity'), 'food');
+  assert.equal(kindOf(act('Visit the museum', 'x'), 'eveningActivity'), 'sight'); // evening isn't food unless it says so
+  assert.equal(kindOf(act('Dinner by the river', 'x'), 'eveningActivity'), 'food');
 });
 
 test('good places keep their text and gain a placeId; bad ones are swapped with reasons', async () => {
@@ -62,19 +63,21 @@ test('good places keep their text and gain a placeId; bad ones are swapped with 
   const [d1, d2] = it.days;
   assert.equal(d1.eveningActivity.placeId, 'ChIJAosta000000');
   assert.equal(d1.eveningActivity.activity, 'Dinner at Aosta');
-  // invented park → a real nature spot; text and tip follow, local-script name cleared
-  assert.equal(d2.morningActivity.location, 'Te Anau Bird Sanctuary');
-  assert.match(d2.morningActivity.activity, /Te Anau Bird Sanctuary/);
-  assert.match(d2.morningActivity.insiderTip, /Te Anau Bird Sanctuary/);
-  assert.equal(d2.morningActivity.localName, null);
-  // 3.3★ café (used twice) → the same good café both times, never the low-rated one again
+  // a sight Google can't find is kept as written and marked (Dec 27: swapping these replaced real temples)
+  assert.equal(d2.morningActivity.location, "Henry's Park");
+  assert.equal(d2.morningActivity.unverified, true);
+  assert.equal(d2.morningActivity.localName, 'ローカル');
+  // 3.3★ café (used twice) → the same good café both times, never the low-rated one again; text follows
   assert.equal(d2.afternoonActivity.location, 'Sprig & Thistle');
+  assert.match(d2.afternoonActivity.activity, /Sprig & Thistle/);
+  assert.match(d2.afternoonActivity.insiderTip, /Sprig & Thistle/);
+  assert.equal(d2.afternoonActivity.localName, null);
   assert.equal(d2.localEats.name, 'Sprig & Thistle');
   assert.equal(d2.localEats.venueName, 'Sprig & Thistle');
   // closed restaurant → a different, open one
   assert.equal(d2.eveningActivity.location, 'Redcliff Restaurant and bar');
+  assert.deepEqual(s.unverified, [{ day: 2, name: "Henry's Park", reason: 'not found on Google' }]);
   assert.deepEqual(s.swapped.map((x) => [x.from, x.to, x.reason]), [
-    ["Henry's Park", 'Te Anau Bird Sanctuary', 'not found on Google'],
     ['Kea Cafe', 'Sprig & Thistle', 'rated 3.3 from 122 reviews'],
     ['Kea Cafe', 'Sprig & Thistle', 'rated 3.3 from 122 reviews'],
     ['Old Mill', 'Redcliff Restaurant and bar', 'permanently closed'],
@@ -82,6 +85,46 @@ test('good places keep their text and gain a placeId; bad ones are swapped with 
   assert.equal(s.ok, 1);
   // nothing from Google but the place ID is stored
   assert.ok(!JSON.stringify(it).match(/rating|userRatingCount|"reviews"/));
+});
+
+test('live case (Dec 27): Thien Mu Pagoda and Tu Duc Tomb are recognised, never swapped', async () => {
+  const hue = {
+    'Chùa Thiên Mụ (Thien Mu Pagoda), Hue': [g('Thien Mu Pagoda', 'buddhist_temple', 4.6, 18000)],
+    'Lăng Tự Đức, Hue': [g('Tomb of Tu Duc', 'tourist_attraction', 4.5, 9000)],
+    'Kim Long village, Hue': [g('Kim Long', 'sublocality', undefined, 0)],
+    'Cầu An Hội, Hoi An': [g('An Hoi Bridge', 'bridge', 4.5, 300)],
+  };
+  const f = async (url, opts) => {
+    const q = JSON.parse(opts.body).textQuery;
+    const hit = Object.entries(hue).find(([k]) => q.startsWith(k));
+    return { ok: true, status: 200, json: async () => ({ places: hit ? hit[1] : [g('Sao La Nature Reserve', 'nature_preserve', 4.8, 50, { location: { latitude: 16.2, longitude: 107.3 } })] }) };
+  };
+  const it = { days: [
+    { dayNumber: 1, base: 'Hoi An', eveningActivity: act('Cross Cầu An Hội at lantern hour', 'Cầu An Hội') },
+    { dayNumber: 5, base: 'Hue', morningActivity: act('Tu Duc Tomb at opening', 'Lăng Tự Đức'), afternoonActivity: act('Kim Long village walk', 'Kim Long village, Hue'), eveningActivity: act('Thien Mu at dusk', 'Chùa Thiên Mụ (Thien Mu Pagoda)') },
+  ] };
+  const biasOf = (d) => (d.base === 'Hue' ? { lat: 16.46, lng: 107.59 } : { lat: 15.88, lng: 108.33 });
+  const s = await checkItineraryPlaces(it, { townOf: (d) => d.base, biasOf, fetchImpl: f, log: { warn() {} } });
+  const [d1, d5] = it.days;
+  assert.equal(d5.eveningActivity.location, 'Chùa Thiên Mụ (Thien Mu Pagoda)');
+  assert.ok(d5.eveningActivity.placeId);
+  assert.ok(d5.morningActivity.placeId); // Tomb of Tu Duc
+  assert.ok(d5.afternoonActivity.placeId); // a village needs no reviews
+  assert.equal(d1.eveningActivity.location, 'Cầu An Hội'); // An Hoi Bridge matched or kept, never a restaurant
+  assert.equal(s.swapped.length, 0);
+});
+
+test('swaps stay within 15 km of the day\'s base', async () => {
+  const f = async (url, opts) => {
+    const q = JSON.parse(opts.body).textQuery;
+    if (q.startsWith('Old Mill')) return { ok: true, status: 200, json: async () => ({ places: [g('Old Mill', 'restaurant', 4.5, 300, { businessStatus: 'CLOSED_PERMANENTLY' })] }) };
+    return { ok: true, status: 200, json: async () => ({ places: [g('Far Away Diner', 'restaurant', 4.9, 900, { location: { latitude: -44.0, longitude: 170.0 } })] }) };
+  };
+  const it = { days: [{ dayNumber: 1, base: 'Te Anau', eveningActivity: act('Dinner at Old Mill', 'Old Mill') }] };
+  const s = await checkItineraryPlaces(it, { townOf: (d) => d.base, biasOf: () => ({ lat: -45.41, lng: 167.72 }), fetchImpl: f, log: { warn() {} } });
+  assert.equal(it.days[0].eveningActivity.location, 'Old Mill');
+  assert.equal(it.days[0].eveningActivity.unverified, true);
+  assert.equal(s.swapped.length, 0);
 });
 
 test('no good swap → kept and marked unverified', async () => {

@@ -71,9 +71,20 @@ function normalize(p) {
   };
 }
 
+// Places you pay at (food, drink, tours, shops, stays): these get the rating bar.
+const PAID_RE = /(restaurant|cafe|coffee|bakery|(^|_)bar($|_)|pub|food|meal|ice_cream|dessert|tea_house|juice|brewery|winery|spa|tour_agency|travel_agency|amusement|water_park|zoo|aquarium|night_club|store|shop|mall|lodging|hotel|hostel|resort|bed_and_breakfast|guest_house|cinema|movie_theater|bowling|gym)/;
+
+/**
+ * A free sight (temple, tomb, bridge, village, street, park, viewpoint…) only has to exist and be
+ * open; places you pay at need the rating bar. Live trip check (Dec 27): Kim Long village failed the
+ * bar as "rated n/a from 0 reviews" because villages weren't on the free list — so anything that
+ * isn't clearly paid now counts as free.
+ */
 function isFreeSight(place) {
   const types = [place.primaryType, ...(place.types || [])].filter(Boolean);
-  return types.some((t) => FREE_TYPES.has(t));
+  if (place.primaryType && PAID_RE.test(place.primaryType) && !FREE_TYPES.has(place.primaryType)) return false;
+  if (types.some((t) => FREE_TYPES.has(t))) return true;
+  return !types.some((t) => PAID_RE.test(t));
 }
 
 /** The quality bar. Closed places always fail. */
@@ -124,18 +135,45 @@ async function searchText(textQuery, { fields = CHECK_FIELDS, pageSize = 5, bias
   }
 }
 
-const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+const norm = (s) => String(s || '').toLowerCase().replace(/đ/g, 'd').replace(/ø/g, 'o').replace(/ß/g, 'ss').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
 
 /** Does Google's top hit plausibly name the same place we asked about? */
-function sameName(asked, got) {
-  const a = norm(asked), g = norm(got);
-  if (!a || !g) return false;
-  if (a === g || g.includes(a) || a.includes(g)) return true;
-  const aw = new Set(a.split(' ').filter((w) => w.length > 2));
-  const gw = g.split(' ').filter((w) => w.length > 2);
-  if (!aw.size || !gw.length) return false;
-  const shared = gw.filter((w) => aw.has(w)).length;
-  return shared / Math.min(aw.size, gw.length) >= 0.6;
+// Words that say what kind of place it is, not which one ("Tomb of Tu Duc" ≈ "Lăng Tự Đức").
+const GENERIC_WORDS = new Set(['the', 'and', 'of', 'de', 'la', 'le', 'cafe', 'coffee', 'restaurant', 'bar', 'park', 'temple',
+  'pagoda', 'tomb', 'bridge', 'village', 'market', 'beach', 'lake', 'river', 'hill', 'street', 'road', 'old', 'town', 'city',
+  'chua', 'lang', 'cau', 'cho', 'pho', 'quan', 'nha', 'hang', 'den', 'mieu']);
+
+/** Ways a generator might write one place: "Chùa Thiên Mụ (Thien Mu Pagoda)", "Cơm Gà Bà Buội, 22 Phan Châu Trinh". */
+function nameVariants(asked) {
+  const raw = String(asked || '');
+  const out = [raw, raw.replace(/\([^)]*\)/g, ' ')];
+  for (const m of raw.matchAll(/\(([^)]+)\)/g)) out.push(m[1]);
+  out.push(raw.split(/,| - | – /)[0]);
+  return [...new Set(out.map(norm).filter(Boolean))];
+}
+
+/**
+ * Does Google's hit plausibly name the place we asked about? Lenient on purpose: in the live
+ * check (Dec 27) a strict match called Thien Mu Pagoda and Tu Duc Tomb "not found" and they were
+ * swapped away. A false "found" only attaches a place ID; a false "not found" changes the trip.
+ */
+function sameName(asked, got, town = '') {
+  const g = norm(got);
+  // The town's own words ("Hoi An") don't tell two places in it apart.
+  const townWords = new Set(norm(town).split(' ').filter(Boolean));
+  if (!g) return false;
+  const gAll = new Set(g.split(' '));
+  return nameVariants(asked).some((a) => {
+    if (a === g || g.includes(a) || a.includes(g)) return true;
+    const aw = a.split(' ').filter((w) => w.length >= 2);
+    const shared = aw.filter((w) => gAll.has(w));
+    const distinctive = shared.filter((w) => !GENERIC_WORDS.has(w) && !townWords.has(w));
+    if (distinctive.length >= 2) return true;
+    const aSet = new Set(aw.filter((w) => w.length > 2));
+    const gw = g.split(' ').filter((w) => w.length > 2);
+    if (!aSet.size || !gw.length) return false;
+    return distinctive.length >= 1 && gw.filter((w) => aSet.has(w)).length / Math.min(aSet.size, gw.length) >= 0.6;
+  });
 }
 
 /**
@@ -144,11 +182,12 @@ function sameName(asked, got) {
  */
 async function checkPlace(name, town, { bias = null, fetchImpl } = {}) {
   const hits = await searchText(`${name}, ${town}`, { fields: CHECK_FIELDS, pageSize: 3, bias, fetchImpl });
-  const place = hits.find((h) => sameName(name, h.name)) || null;
+  const place = hits.find((h) => sameName(name, h.name, town)) || null;
   const reason = barReason(place);
   return { place, ok: !reason, reason };
 }
 
+/** Rough distance in km (equirectangular — fine at city scale). */
 const KM = (a, b) => {
   if (!a || !b) return 0;
   const r = Math.PI / 180;
@@ -187,10 +226,20 @@ async function ideasNear({ name, country, lat, lng }, { perQuery = 8, count = 6,
   const out = [];
   for (let i = 0; out.length < count && i < perQuery; i += 1) {
     for (const list of clean) {
-      if (list[i] && out.length < count) out.push(list[i]);
+      if (list[i] && out.length < count && !out.some((o) => nearDuplicate(o, list[i]))) out.push(list[i]);
     }
   }
   return out;
+}
+/**
+ * Two branches of one café, or two names for one sight (Dec 27: "Thom's Sourdough" twice in Hoi An,
+ * "Hue Historic Citadel" + "Hue Imperial City"): same first two distinctive words, or within 250 m.
+ */
+function nearDuplicate(a, b) {
+  if (a.location && b.location && KM(a.location, b.location) < 0.25) return true;
+  const key = (p) => norm(p.name).split(' ').filter((w) => w.length > 2 && !GENERIC_WORDS.has(w)).slice(0, 2).join(' ');
+  const ka = key(a);
+  return ka.length > 3 && ka === key(b);
 }
 const score = (p) => (p.rating || 4) * Math.log10(10 + (p.reviews || 0));
 
@@ -263,7 +312,7 @@ function mapsUrlFor(name, placeId) {
 }
 
 module.exports = {
-  enabled, searchText, checkPlace, ideasNear, photoUri, mapsUrlFor, details,
+  enabled, searchText, checkPlace, ideasNear, photoUri, mapsUrlFor, details, KM, nameVariants,
   passesBar, barReason, isFreeSight, sameName, normalize,
   PLACE_ID_RE, PHOTO_NAME_RE, MIN_RATING, MIN_REVIEWS, CHECK_FIELDS, IDEA_FIELDS,
 };

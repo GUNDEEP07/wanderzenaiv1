@@ -65,8 +65,10 @@ describe('estimated cost', () => {
 
   test('asks once per stop, home city only with the first stop, and adds flights + stays', async () => {
     renderIt();
-    const total = await screen.findByRole('region', { name: 'Estimated trip cost' });
-    await within(total).findByText(/Flights · 2 ×/);
+    expect(await screen.findByText(/Adding up typical prices/)).toBeInTheDocument(); // no half total while loading
+    await screen.findByText(/Flights · 2 ×/);
+    const total = screen.getByRole('region', { name: 'Estimated trip cost' });
+    expect(screen.queryByText(/Adding up typical prices/)).toBeNull();
     expect(fetchDestinationInsights).toHaveBeenCalledTimes(2);
     const calls = fetchDestinationInsights.mock.calls.map((c) => [c[0], c[4].from]);
     expect(calls).toEqual([['Da Nang, Vietnam', 'Sydney'], ['Hoi An, Vietnam', '']]);
@@ -87,8 +89,8 @@ describe('estimated cost', () => {
 
   test('chosen style changes the total; over budget says so', async () => {
     renderIt({ stayChoices: { 'Da Nang, Vietnam': 'boutique' }, budget: '1500' });
-    const total = await screen.findByRole('region', { name: 'Estimated trip cost' });
-    await within(total).findByText(/Flights/);
+    await screen.findByText(/Flights · /);
+    const total = screen.getByRole('region', { name: 'Estimated trip cost' });
     expect(within(total).getByText(/over your A\$1,500 budget/)).toBeInTheDocument();
   });
 });

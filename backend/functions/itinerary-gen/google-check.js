@@ -4,8 +4,12 @@
  * Check every named place in a written trip against Google Places (Gundeep, Nov 22 2026:
  * "check with Google first"). For each activity and food stop:
  *   - Google finds it, it's open and passes the quality bar → keep it, remember its placeId.
- *   - not found (often an invented place), closed, or under the bar → swap in the best Google
- *     place of the same kind near that day's base that the trip doesn't already use.
+ *   - closed, or a café/restaurant under the bar → swap in the best Google place of the same kind
+ *     within 15 km of that day's base that the trip doesn't already use.
+ *   - a café/restaurant Google can't find → swapped the same way (invented eateries are common).
+ *   - a sight Google can't find (temple, tomb, bridge, village, walk…) → kept, marked unverified.
+ *     Live check Dec 27: swapping "not found" sights replaced Thien Mu Pagoda and Tu Duc Tomb with
+ *     places hours away. Names Google spells differently are a matching problem, not a bad place.
  *   - no good swap → keep the text, mark it `unverified`.
  * Google's terms allow storing only place IDs, so that is all we add to the itinerary (plus our
  * own audit of what changed). Never fails a generation: Google trouble just skips the check.
@@ -15,6 +19,7 @@ const gp = require('/opt/nodejs/google-places');
 
 const PERIODS = ['morningActivity', 'afternoonActivity', 'eveningActivity'];
 const CONCURRENCY = 6;
+const SWAP_RADIUS_KM = 15;
 const MAX_CHECKS = 30;
 
 // Names that aren't a single real place (the generator sometimes writes these as a location).
@@ -41,7 +46,7 @@ function kindOf(a, period) {
   if (/\b(cafe|café|coffee|bakery|brunch|breakfast|pie|patisserie)\b/.test(t)) return 'cafe';
   if (/\b(dinner|lunch|restaurant|eatery|meal|bistro|bar|pub|winery lunch)\b/.test(t)) return 'food';
   if (/\b(walk|trail|track|hike|lake|park|garden|view|lookout|beach|waterfall|reserve|forest|river)\b/.test(t)) return 'nature';
-  return period === 'eveningActivity' ? 'food' : 'sight';
+  return period === 'localEats' ? 'food' : 'sight';
 }
 
 const SWAP_QUERY = {
@@ -117,13 +122,24 @@ async function checkItineraryPlaces(itinerary, { townOf, biasOf = () => null, lo
     const l = lookups[i]; const r = results[i];
     if (!r || r.ok) continue;
     const kind = l.slots[0].kind;
+    const eatery = kind === 'cafe' || kind === 'food';
+    // A sight Google can't find stays as written (see the header); only eateries and closed or
+    // low-rated places are swapped.
+    if (!r.place && !eatery) {
+      for (const s of l.slots) {
+        s.obj.unverified = true;
+        summary.unverified.push({ day: s.day.dayNumber, name: l.name, reason: r.reason });
+      }
+      continue;
+    }
     let pick = null;
     try {
       const candidates = await gp.searchText(SWAP_QUERY[kind](l.town), {
         fields: gp.CHECK_FIELDS, pageSize: 10, bias: l.bias && { ...l.bias, radiusM: 30000 }, fetchImpl,
       });
       pick = candidates.find((c) => gp.passesBar(c) && !usedIds.has(c.placeId) && !usedNames.has(c.name.toLowerCase())
-        && !/^(locality|administrative_area|country|political|lodging|hotel)/.test(c.primaryType || '')) || null;
+        && !/^(locality|administrative_area|country|political|lodging|hotel)/.test(c.primaryType || '')
+        && (!l.bias || !c.location || gp.KM(l.bias, c.location) <= SWAP_RADIUS_KM)) || null;
     } catch (err) {
       log.warn?.('Google swap search failed', { error: err.message });
     }
