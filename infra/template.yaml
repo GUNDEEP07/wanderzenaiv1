@@ -1166,6 +1166,35 @@ Resources:
           return req;
         }
 
+  # Security headers on every page (Dec 27 2026 walkthrough: none were sent). HTTPS-only for a
+  # year, no MIME sniffing, no framing by other sites (clickjacking), no full URLs leaked to other
+  # sites, and no camera/mic/location. No CSP yet: it needs an inventory of every script/image host.
+  FrontendSecurityHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub wanderzenai-security-headers-${Stage}
+        Comment: Security headers for the WanderZenAI site
+        SecurityHeadersConfig:
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: false
+            Preload: false
+            Override: true
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: SAMEORIGIN
+            Override: true
+          ReferrerPolicy:
+            ReferrerPolicy: strict-origin-when-cross-origin
+            Override: true
+        CustomHeadersConfig:
+          Items:
+            - Header: Permissions-Policy
+              Value: camera=(), microphone=(), geolocation=(), payment=()
+              Override: true
+
   CloudFrontDistribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -1192,6 +1221,7 @@ Resources:
           ViewerProtocolPolicy: redirect-to-https
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # CachingOptimized
           Compress: true
+          ResponseHeadersPolicyId: !Ref FrontendSecurityHeaders
           FunctionAssociations:
             - EventType: viewer-request
               FunctionARN: !GetAtt FrontendRewriteFunction.FunctionMetadata.FunctionARN
