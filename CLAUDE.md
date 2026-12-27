@@ -152,6 +152,8 @@ AI-powered slow-travel itinerary SaaS. Live at wanderzenai.com. Solo-maintained.
   `seo-refresh.yml` re-prerenders every 2 h when blog posts change. Blog addresses are
   `/blog/<title-words>-<first 8 of id>` (`utils/blogSlug.js`; the API resolves the 8-hex prefix).
   The distribution's alias + ACM cert are declared in template.yaml (they were hand-set; never drop them).
+  Security headers (Dec 27 2026): `FrontendSecurityHeaders` response-headers policy on the default behaviour (HSTS 1 y, nosniff,
+  SAMEORIGIN framing, strict-origin-when-cross-origin, Permissions-Policy). No CSP yet — inventory script/image hosts first.
 - Home page (design E, Nov 22 2026): `pages/Landing.jsx` + `pages/Home.css` (`lp-` classes; Landing.css is kept
   for its global reset). Order: what we do + an example trip day → what you get → "Not sure where yet?"
   (`homePicks()`: live regions, in season, closest first) → how it works → vs Google/AI chat → sample → pricing
