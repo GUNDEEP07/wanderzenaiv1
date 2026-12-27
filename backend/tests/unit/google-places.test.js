@@ -129,3 +129,17 @@ test('villages, streets and bridges are free sights; cafés and spas get the bar
   assert.equal(gp.passesBar(n({ n: 'Quiet spa', t: 'spa', r: 4.0, c: 300 })), false);
   assert.equal(gp.isFreeSight(n({ n: 'Cafe', t: 'coffee_shop' })), false);
 });
+
+test('nearDuplicate: one big site under two names, even 700 m apart (live Hue, Dec 27)', () => {
+  const p = (name, lat, lng) => ({ name, location: { lat, lng } });
+  const citadel = p('Hue Historic Citadel', 16.4698, 107.5786);
+  assert.equal(gp.nearDuplicate(citadel, p('Hue Imperial City', 16.4675, 107.5840), 'Hue'), true);
+  assert.equal(gp.nearDuplicate(citadel, p('Đại Nội Huế', 16.4690, 107.5800), 'Hue'), true);
+  // A different sight nearby stays.
+  assert.equal(gp.nearDuplicate(citadel, p('Dong Ba Market', 16.4720, 107.5880), 'Hue'), false);
+  assert.equal(gp.nearDuplicate(citadel, p('Tomb of Tu Duc', 16.4330, 107.5650), 'Hue'), false);
+  // One shared word is not enough far away: two different citadels 10+ km apart both stay.
+  assert.equal(gp.nearDuplicate(p('Quang Tri Citadel', 16.7500, 107.1900), p('Hue Citadel', 16.4698, 107.5786), 'Hue'), false);
+  // The town's own name never makes two places the same.
+  assert.equal(gp.nearDuplicate(p('Hue Night Walking Street', 16.4670, 107.5940), p('Hue Royal Tombs Tour', 16.4400, 107.5700), 'Hue'), false);
+});
