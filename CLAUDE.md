@@ -16,7 +16,8 @@ AI-powered slow-travel itinerary SaaS. Live at wanderzenai.com. Solo-maintained.
   No stored AWS keys (Nov 2026, P2-9): deploy.yml and seo-refresh.yml assume
   `wanderzenai-github-deploy` via GitHub OIDC (stack `wanderzenai-ci`, `infra/ci-oidc.yaml`); the
   role trusts only `main` and has PowerUser + IAM limited to `wanderzenai-prod-*` roles. A job that
-  needs AWS must declare `permissions: id-token: write`. Only our site's origin may call the API (P2-10).
+  needs AWS must declare `permissions: id-token: write`. Deploy order (Dec 27 2026): only the commit that is main's head
+  when its deploy job starts deploys (`newest` step); an older queued run skips, so it can't undo a newer one. Only our site's origin may call the API (P2-10).
 
 ## Repo layout — non-obvious
 - SAM template lives at `infra/template.yaml`, NOT repo root.

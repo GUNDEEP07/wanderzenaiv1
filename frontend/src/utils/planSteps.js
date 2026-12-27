@@ -15,6 +15,17 @@ export const FORM_STORAGE_KEY = 'wz_plan_form_v2'; // form shape unchanged
 // old: 0 destination · 1 dates · 2 route · 3 overview · 4 experiences · 5 review
 const LEGACY = [STEP_BASICS, STEP_BASICS, STEP_ROUTE, STEP_STAYS, STEP_DAYS, STEP_REVIEW];
 
+/**
+ * Never open a step whose earlier answers are missing (Dec 27: a dashboard pick opened on
+ * "Check your trip" with no route and no budget, because the step came from an older plan).
+ */
+export function safeStep(form, step) {
+  const n = Math.min(Math.max(Number(step) || 0, 0), STEP_NAMES.length - 1);
+  if (n > STEP_BASICS && (!form?.destinations?.length || !(Number(form?.budget) > 0))) return STEP_BASICS;
+  if (n > STEP_ROUTE && !(form?.route?.bases || []).length) return STEP_ROUTE;
+  return n;
+}
+
 /** Step to open for a saved { form, step }. */
 export function resumeStep(form, step) {
   const n = Number(step) || 0;
