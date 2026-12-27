@@ -36,8 +36,11 @@ export function PhotoCredit({ credit, corner = 'top-right' }) {
  * An Unsplash-backed photo with its credit. `style` sizes the frame (as it sized the
  * <img> before); the image fills it.
  */
-export function CreditedPhoto({ destination = '', keyword = '', size = 'card', alt = '', style, loading = 'lazy', corner }) {
-  const { src, credit } = useDestinationPhotoWithCredit(destination, keyword, size);
+export function CreditedPhoto({ destination = '', keyword = '', size = 'card', alt = '', style, loading = 'lazy', corner, stock = true }) {
+  const { src, credit } = useDestinationPhotoWithCredit(destination, keyword, size, { stock });
+  if (!src) {
+    return <span aria-hidden="true" style={{ position: 'relative', display: 'block', overflow: 'hidden', background: 'linear-gradient(135deg, rgba(0,212,170,0.12), rgba(255,255,255,0.03))', ...style }} />;
+  }
   return (
     <span style={{ position: 'relative', display: 'block', overflow: 'hidden', ...style }}>
       <img

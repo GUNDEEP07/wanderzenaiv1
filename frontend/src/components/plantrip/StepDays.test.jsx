@@ -123,7 +123,7 @@ test('Google ideas first: rating, credited photo, Google Maps attribution, place
 
 test('day-trip photos search with the country and without route words (Dec 27: wrong photos)', () => {
   expect(dayTripPhotoQuery('Lake Ashi loop', { name: 'Hakone', country: 'Japan' })).toBe('Lake Ashi Japan');
-  expect(dayTripPhotoQuery('Mt Takao', { name: 'Tokyo', country: 'Japan' })).toBe('Mt Takao Japan');
+  expect(dayTripPhotoQuery('Mt Takao', { name: 'Tokyo', country: 'Japan' })).toBe('Mount Takao Japan');
   expect(dayTripPhotoQuery('Old Tokaido road walk', { name: 'Hakone', country: 'Japan' })).toBe('Old Tokaido Japan');
   expect(dayTripPhotoQuery('Nara', { name: 'Kyoto' })).toBe('Nara');
   expect(dayTripPhotoQuery('Walk', { country: 'Japan' })).toBe('Walk Japan');

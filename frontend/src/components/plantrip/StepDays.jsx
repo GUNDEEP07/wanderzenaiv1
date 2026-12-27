@@ -58,7 +58,8 @@ function loadInsightIdeas(stop, opts) {
  * road in the US, "Mt Takao" → Shibuya at night), so drop route words and add the country.
  */
 export function dayTripPhotoQuery(name, stop = {}) {
-  const core = String(name || '').replace(/\b(loop|walk|walks|hike|trail|circuit|day trip|road)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  const core = String(name || '').replace(/\b(loop|walk|walks|hike|trail|circuit|day trip|road)\b/gi, ' ')
+    .replace(/\bMt\.?(?=\s)/gi, 'Mount').replace(/\s+/g, ' ').trim();
   return [core || name, stop.country].filter(Boolean).join(' ');
 }
 
@@ -137,7 +138,7 @@ export default function StepDays({ stops, startDate, travelStyles = [], currency
                   <li key={keyOf(p)} className={`ms-card${on ? ' ms-card--on' : ''}`}>
                     {p.googlePhoto?.name
                       ? <GooglePhoto photo={p.googlePhoto} />
-                      : <CreditedPhoto destination={stop.name} keyword={p.photo || p.name} size="thumb" alt="" style={{ height: 110 }} />}
+                      : <CreditedPhoto destination={stop.name} keyword={p.photo || p.name} size="thumb" alt="" style={{ height: 110 }} stock={false} />}
                     <div className="ms-card__body">
                       <div className="ms-card__name">{p.name}</div>
                       {p.source === 'google' && typeof p.rating === 'number' && (
