@@ -39,6 +39,11 @@ for suite in "$ROOT"/backend/tests/e2e/*.e2e.js; do
   echo "$out" | grep -E '^(PASS|FAIL)|passed|^ERR' || echo "$out" | tail -20
   echo "::endgroup::"
   echo "$name: $status — $(echo "$out" | grep -Eo '[0-9]+/[0-9]+ passed' | tail -1)"
+  # Surface failures as annotations too: they show on the PR's check run without opening the log.
+  if [ "$status" = FAILED ] && [ -n "${GITHUB_ACTIONS:-}" ]; then
+    detail=$( { echo "$out" | grep -E '^(FAIL|ERR)'; echo "$out" | tail -5; } | head -12 | tr '\n' '|' | sed 's/%/%25/g' | cut -c1-900)
+    echo "::error title=e2e $name failed::$detail"
+  fi
 done
 
 if [ ${#failed[@]} -gt 0 ]; then

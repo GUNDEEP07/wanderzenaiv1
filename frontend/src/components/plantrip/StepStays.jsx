@@ -192,7 +192,13 @@ export default function StepStays({
             );
           })}
 
-          {currency && (cost.stays.length > 0 || cost.flights) && (
+          {currency && loading && (
+            <section style={s.total} aria-label="Estimated trip cost" aria-busy="true">
+              <div style={s.legend}>Estimated flights + stays</div>
+              <div style={s.note} role="status">Adding up typical prices for every stop…</div>
+            </section>
+          )}
+          {currency && !loading && (cost.stays.length > 0 || cost.flights) && (
             <section style={s.total} aria-label="Estimated trip cost" aria-busy={loading}>
               <div style={s.legend}>Estimated {cost.flights ? 'flights + stays' : 'stays'}{month ? ` · typical ${month} prices` : ''}</div>
               <div style={s.big}>~{moneyCode(cost.mid, currency)}</div>

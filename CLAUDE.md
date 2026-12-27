@@ -196,6 +196,10 @@ AI-powered slow-travel itinerary SaaS. Live at wanderzenai.com. Solo-maintained.
   validation repairs and on "Adjust this day" — good → `placeId` added; not found / closed / under the bar → swapped
   for the best Google place of the same kind near that day's base (text follows, `localName` cleared); no swap →
   `unverified: true`. Audit in `itinerary.googleCheck`. Best-effort: Google trouble never fails a generation.
+  Swap rules (Dec 27 live fix): a SIGHT Google can't find is kept + `unverified` (never swapped — name matching
+  misses bilingual/diacritic names, e.g. Thien Mu Pagoda); only closed places, eateries under the bar, and
+  eateries not found are swapped, and only for a place ≤15 km from the day's base. `sameName()` is lenient on
+  purpose (variants incl. parentheses, đ→d, town words ignored). Bar applies only to paid types (`PAID_RE`).
   Trip page: GET /places/details?ids= (≤8, live, `placeDetails` limit) → StopRow shows ★ rating, that day's hours,
   credited photo, "Open in Google Maps", closed warnings. PDF/email: exact place links (`query_place_id`) only — no
   Google ratings/hours/photos in anything stored. Terms + Privacy name Google Maps (required by Google's policies).
