@@ -76,6 +76,7 @@ AI-powered slow-travel itinerary SaaS. Live at wanderzenai.com. Solo-maintained.
   `pass` → a row in `trip_passes` (`trip-pass.js`, self-creates, 012). Spend order everywhere: test → Wanderer
   monthly → Trip Pass (soonest expiry) → credit → free; a pass trip refunds as creditSource `pass:<id>`.
   Wanderer ($9/mo) is off sale; existing subscribers keep it. Stripe is in TEST mode (Nov 2026).
+- Free trip race (Dec 27 2026): the free itinerary is a COUNT, so `storeSubmission` (form-handler) re-counts and inserts under a per-user `pg_advisory_xact_lock`; e2e `free-race`.
 - Plans: Wanderer = 5 itineraries per billing month (`users.monthly_remaining`, reset on Stripe
   `invoice.paid` with `billing_reason=subscription_cycle`); purchased credits live in
   `itineraries_remaining` and never expire. See `form-handler/subscription.js`.

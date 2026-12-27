@@ -388,12 +388,7 @@ async function handleSubmit(event, db, user) {
     }
 
     // ─── Store submission ────────────────────────────────────────────────────
-    await db.query(
-      `INSERT INTO submissions
-       (id, email, destination, days, budget, currency, traveler_type,
-        travel_style, interests, travel_date, travel_pace, wants_hotel_recs,
-        language, user_age, user_location, start_time, user_must_dos, plan, status, selected_venues)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,'pending',$19)`,
+    const stored = await storeSubmission(db, entitlement, email,
       [
         submissionId, email, destination, parseInt(days, 10),
         parseFloat(budget), currency, travelerType,
@@ -408,6 +403,17 @@ async function handleSubmit(event, db, user) {
         JSON.stringify(sanitizeSelectedVenues(selected_venues, parseInt(days, 10))),
       ]
     );
+    if (!stored) {
+      // Another submit took this month's free itinerary a moment ago.
+      return {
+        statusCode: 402,
+        headers: {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': process.env.FRONTEND_URL,
+        },
+        body: JSON.stringify(limitReachedBody('exhausted')),
+      };
+    }
 
     log.info('Submission stored', {
       submissionId, uid: user.uid, destination,
@@ -436,6 +442,49 @@ async function handleSubmit(event, db, user) {
     log.error('Form handler error', { error: err.message, submissionId });
     if (entitlement?.consumedCredit) await refundCredit(db, email, submissionId, entitlement.source);
     return serverError('Failed to process submission. Please try again.');
+  }
+}
+
+// ─── Store ───────────────────────────────────────────────────────────────────
+const INSERT_SUBMISSION = `INSERT INTO submissions
+       (id, email, destination, days, budget, currency, traveler_type,
+        travel_style, interests, travel_date, travel_pace, wants_hotel_recs,
+        language, user_age, user_location, start_time, user_must_dos, plan, status, selected_venues)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,'pending',$19)`;
+
+/** Free submissions in the last 30 days that count against the monthly free itinerary. */
+const FREE_USED_SQL = `SELECT COUNT(*) as count FROM submissions
+     WHERE email = $1 AND created_at > NOW() - INTERVAL '30 days' AND plan = 'free'
+       AND status <> 'failed'`; // a failed generation doesn't use up the free itinerary
+
+/**
+ * Insert the submission. Paid sources were already spent atomically in decideEntitlement.
+ * The free itinerary is a COUNT, so two quick submits could both see 0 — for it we hold a
+ * per-user advisory lock, count again and insert in one transaction.
+ * @returns {Promise<boolean>} false when the free itinerary was taken in the meantime.
+ */
+async function storeSubmission(db, entitlement, email, params) {
+  if (entitlement.reason !== 'free_monthly') {
+    await db.query(INSERT_SUBMISSION, params);
+    return true;
+  }
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`free-trip:${email}`]);
+    const used = await client.query(FREE_USED_SQL, [email]);
+    if (parseInt(used.rows[0].count, 10) >= 1) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+    await client.query(INSERT_SUBMISSION, params);
+    await client.query('COMMIT');
+    return true;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
   }
 }
 
@@ -485,12 +534,8 @@ async function decideEntitlement(db, email) {
     return { allowed: false, isPaid: false, reason: 'monthly_limit', consumedCredit: false };
   }
 
-  const usageResult = await db.query(
-    `SELECT COUNT(*) as count FROM submissions
-     WHERE email = $1 AND created_at > NOW() - INTERVAL '30 days' AND plan = 'free'
-       AND status <> 'failed'`, // a failed generation doesn't use up the free itinerary
-    [email]
-  );
+  // Checked again under a lock when the submission is stored (storeSubmission).
+  const usageResult = await db.query(FREE_USED_SQL, [email]);
   if (parseInt(usageResult.rows[0].count, 10) < 1) return { allowed: true, isPaid: false, reason: 'free_monthly', consumedCredit: false };
 
   return { allowed: false, isPaid: false, reason: 'exhausted', consumedCredit: false };
@@ -690,6 +735,6 @@ exports.handler = async (event) => {
 
 // Exported for unit tests.
 exports._internal = {
-  validatePreviewInput, decideEntitlement, peekEntitlement, refundCredit, limitReachedBody, ROUTE_WAIT, progressIdOf, handlePricing,
+  validatePreviewInput, decideEntitlement, storeSubmission, peekEntitlement, refundCredit, limitReachedBody, ROUTE_WAIT, progressIdOf, handlePricing,
   routeCacheKey, rateLimited,
 };
