@@ -45,3 +45,16 @@ describe('preferFirst / formForApi (Home and Explore hand-off)', () => {
     expect(formForApi({ preferRouteId: 'vn-north-slow', tripPrefs: {} })).not.toHaveProperty('preferRouteId');
   });
 });
+
+test('safeStep never opens a step whose earlier answers are missing (Dec 27 live bug)', () => {
+  const { safeStep } = require('../utils/planSteps');
+  const basics = { destinations: [{ name: 'Thailand' }], budget: '3000' };
+  const routed = { ...basics, route: { bases: [{ name: 'Krabi', days: 4 }] } };
+  // A dashboard pick: country + days, no budget, no route — must start at Trip basics.
+  expect(safeStep({ destinations: [{ name: 'Thailand' }], budget: '' }, 4)).toBe(0);
+  expect(safeStep({ destinations: [], budget: '3000' }, 2)).toBe(0);
+  expect(safeStep(basics, 4)).toBe(1);   // no route yet → Your route
+  expect(safeStep(routed, 4)).toBe(4);   // everything there → where they were
+  expect(safeStep(routed, 9)).toBe(4);
+  expect(safeStep({}, 0)).toBe(0);
+});

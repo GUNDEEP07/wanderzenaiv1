@@ -29,7 +29,7 @@ import { tripDatesText, endDateFor, daysForEnd, MIN_DAYS, MAX_DAYS } from '../ut
 import { formatRange } from '../utils/dateRange';
 import {
   PLAN_VERSION, STEP_BASICS, STEP_ROUTE, STEP_DAYS, STEP_STAYS, STEP_REVIEW, STEP_NAMES,
-  STEP_STORAGE_KEY, FORM_STORAGE_KEY, resumeStep,
+  STEP_STORAGE_KEY, FORM_STORAGE_KEY, resumeStep, safeStep,
 } from '../utils/planSteps';
 
 const SUPPORTED_CURRENCIES = ['USD', 'EUR', 'GBP', 'INR', 'AUD', 'CAD', 'SGD', 'JPY'];
@@ -113,12 +113,14 @@ export default function PlanTrip() {
   });
   const pricing = usePricing(); // Stripe prices for the step-1 note and the guest price table
   const [step, setStep] = useState(() => {
-    if (location.state?.startStep != null) return location.state.startStep;
+    if (location.state?.startStep != null) return safeStep(form, location.state.startStep);
+    // A new trip from a card or link starts at the beginning, not at a step saved from another plan.
+    if (Object.keys(prefill).length > 0) return STEP_BASICS;
     try {
       const v3 = sessionStorage.getItem(STEP_STORAGE_KEY);
-      if (v3 != null) return resumeStep({ planVersion: PLAN_VERSION }, v3);
+      if (v3 != null) return safeStep(form, resumeStep({ planVersion: PLAN_VERSION }, v3));
       const old = sessionStorage.getItem('wz_plan_step_v2'); // a plan in progress before the redesign
-      if (old != null) return resumeStep({}, old);
+      if (old != null) return safeStep(form, resumeStep({}, old));
     } catch { /* ignore */ }
     return STEP_BASICS;
   });

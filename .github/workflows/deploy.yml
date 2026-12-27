@@ -103,12 +103,28 @@ jobs:
     outputs:
       api-url: ${{ steps.get-outputs.outputs.api-url }}
       cloudfront-url: ${{ steps.get-outputs.outputs.cloudfront-url }}
+      newest: ${{ steps.newest.outputs.newest }}
     steps:
       - uses: actions/checkout@v4
+
+      # Two quick merges queue two deploys, and the older one could run last and undo the newer
+      # one (Dec 27: #76 deployed after #77 and removed its security headers). Only the commit
+      # that is main's head right now deploys; an older run skips, the newer run ships both.
+      - name: Is this still the newest commit on main?
+        id: newest
+        run: |
+          HEAD_SHA=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$HEAD_SHA" = "${{ github.sha }}" ]; then
+            echo "newest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "newest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Deploy skipped::main is now at $HEAD_SHA; that run deploys instead."
+          fi
 
       # Keyless (backlog P2-9): a short-lived OIDC token assumes the deploy role, which only
       # trusts this repo's main branch (infra/ci-oidc.yaml, stack wanderzenai-ci).
       - name: Configure AWS credentials
+        if: steps.newest.outputs.newest == 'true'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::595710543932:role/wanderzenai-github-deploy
@@ -116,20 +132,24 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Setup SAM CLI
+        if: steps.newest.outputs.newest == 'true'
         uses: aws-actions/setup-sam@v2
         with:
           use-installer: true
 
       - name: Setup Node.js for Lambda deps
+        if: steps.newest.outputs.newest == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '24'
 
       - name: Install shared layer dependencies
+        if: steps.newest.outputs.newest == 'true'
         working-directory: backend/layers/shared/nodejs
         run: npm ci
 
       - name: Install function dependencies
+        if: steps.newest.outputs.newest == 'true'
         run: |
           for dir in backend/functions/*/; do
             if [ -f "$dir/package.json" ]; then
@@ -141,10 +161,12 @@ jobs:
       # No migration step here: GitHub runners cannot reach RDS (connection times out).
       # rate_limits (migration 002) is created on first use by rate-limit.js instead.
       - name: SAM build
+        if: steps.newest.outputs.newest == 'true'
         working-directory: infra
         run: sam build --template template.yaml
 
       - name: SAM deploy
+        if: steps.newest.outputs.newest == 'true'
         working-directory: infra
         env:
           DB_HOST: ${{ secrets.DB_HOST }}
@@ -205,6 +227,7 @@ jobs:
               "${OPTIONAL[@]}"
 
       - name: Get stack outputs
+        if: steps.newest.outputs.newest == 'true'
         id: get-outputs
         run: |
           API_URL=$(aws cloudformation describe-stacks \
@@ -225,7 +248,7 @@ jobs:
     # Pinned: Playwright's Chromium (prerender) doesn't support ubuntu-latest (26.04) yet.
     runs-on: ubuntu-24.04
     needs: deploy-backend
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.deploy-backend.outputs.newest == 'true'
     # Never at the same time as the scheduled SEO refresh (seo-refresh.yml): both write pages.
     permissions:
       id-token: write   # OIDC token for the deploy role
