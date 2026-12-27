@@ -110,6 +110,17 @@ export default function StepStays({
     return () => { live = false; };
   }, [stops.map(stopLabel).join('|'), startDate, currency, from, (travelStyles || []).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The first style is shown as chosen and priced, so it must also be what the trip uses:
+  // record it as the stop's choice (and stayType) unless the traveller picked one.
+  useEffect(() => {
+    if (alreadyBooked || !onStayChoice) return;
+    plan.filter((st) => st.nights > 0).forEach((st) => {
+      const label = stopLabel(st);
+      const first = estimates[label]?.stays?.[0];
+      if (first && !stayChoices[label]) onStayChoice(label, first);
+    });
+  }, [estimates, alreadyBooked]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const firstLabel = stopLabel(first);
   const cost = tripCost({ plan, estimates, stayChoices, flightChoice, adults, kids, firstLabel });
   const check = budgetCheck(cost, budget, budgetScope, days);

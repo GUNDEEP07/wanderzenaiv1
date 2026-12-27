@@ -87,6 +87,22 @@ describe('estimated cost', () => {
     expect(onStayChoice).toHaveBeenCalledWith('Da Nang, Vietnam', expect.objectContaining({ style: 'boutique', label: 'Boutique hotel' }));
   });
 
+  test('the style shown as chosen is recorded, so the review and the trip use it (walkthrough Dec 27)', async () => {
+    const onStayChoice = jest.fn();
+    renderIt({ onStayChoice, stayChoices: { 'Hoi An, Vietnam': 'homestay' } });
+    await screen.findByText(/Flights · /);
+    // Da Nang had no choice yet → its first (shown, priced) style is recorded; Hoi An's own pick is kept.
+    expect(onStayChoice).toHaveBeenCalledWith('Da Nang, Vietnam', expect.objectContaining({ style: 'homestay', label: 'Beach guesthouse' }));
+    expect(onStayChoice.mock.calls.filter((c) => c[0] === 'Hoi An, Vietnam')).toHaveLength(0);
+  });
+
+  test('already booked: no style is recorded for them', async () => {
+    const onStayChoice = jest.fn();
+    renderIt({ onStayChoice, alreadyBooked: true });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(onStayChoice).not.toHaveBeenCalled();
+  });
+
   test('chosen style changes the total; over budget says so', async () => {
     renderIt({ stayChoices: { 'Da Nang, Vietnam': 'boutique' }, budget: '1500' });
     await screen.findByText(/Flights · /);

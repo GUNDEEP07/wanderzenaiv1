@@ -9,6 +9,7 @@ import { timeAgo, extractCountry, lastPlanHeadline } from '../utils/tripStats';
 import { fetchPdfLink } from '../api/itinerary';
 import { planPrefill } from '../utils/seasons';
 import { openUrl } from '../utils/openUrl';
+import { trendingQuery } from '../api/pricing';
 import './Dashboard.css';
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -111,7 +112,7 @@ export default function Dashboard() {
         const [pRes, rRes, tRes] = await Promise.allSettled([
           fetch(`${API_URL}/profile`, { headers: h }),
           fetch(`${API_URL}/recommendations/personalised`, { headers: h }),
-          fetch(`${API_URL}/recommendations/trending`, { headers: h }),
+          fetch(`${API_URL}/recommendations/trending${trendingQuery()}`, { headers: h }),
         ]);
         if (pRes.status === 'fulfilled' && pRes.value.ok) {
           const d = await pRes.value.json();
@@ -353,7 +354,7 @@ export default function Dashboard() {
           <div>
             <div style={s.secHeader}>
               <div style={s.secTitle}>
-                Trending among travelers from {trendingCountry || 'your country'}
+                Good right now{trendingCountry ? ` for travellers from ${trendingCountry}` : ''}
               </div>
             </div>
             <div className="dash-trending-grid">
@@ -377,10 +378,7 @@ export default function Dashboard() {
                     </span>
                   </div>
                   <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 4 }}>{item.destination}</div>
-                  <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', lineHeight: 1.45, marginBottom: 10 }}>{item.why}</div>
-                  <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>
-                    ~{item.count} travelers this month
-                  </div>
+                  <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', lineHeight: 1.45 }}>{item.why}</div>
                 </div>
               ))}
             </div>

@@ -7,6 +7,7 @@ import { getDestinationPhoto, getFallbackPhoto, useDestinationPhotoWithCredit } 
 import { CreditedPhoto, PhotoCredit } from '../components/PhotoCredit';
 import { CURATED_COUNTRIES } from '../components/plantrip/WhoIsTravelling';
 import RouteFinder from '../components/explore/RouteFinder';
+import { trendingQuery } from '../api/pricing';
 import FULL_GUIDES from '../data/guides.json';
 import { LIVE_REGIONS, LIVE_COUNTRIES, currentMonth, inSeason, planPrefill } from '../utils/seasons';
 
@@ -121,7 +122,7 @@ export default function ExplorePage() {
 
   // Fetch trending destinations — uses /recommendations/trending (existing route)
   useEffect(() => {
-    fetch(`${API_URL}/recommendations/trending`)
+    fetch(`${API_URL}/recommendations/trending${trendingQuery()}`)
       .then(r => r.ok ? r.json() : null)
       .then(d => {
         if (d?.trending?.length) {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { plainText } from '../../utils/plainText';
 import { directionsUrl, formatMoney } from '../../utils/tripPlan';
-import { googlePhotoSrc, hoursOn, ratingText } from '../../api/googlePlaces';
+import { googlePhotoSrc, hoursNote, hoursOn, ratingText } from '../../api/googlePlaces';
 
 const s = {
   row: { borderTop: '1px solid rgba(255,255,255,0.08)' },
@@ -31,15 +31,17 @@ const g = {
   lines: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3, fontSize: 13, lineHeight: 1.4 },
   rating: { fontWeight: 800, color: '#fcd34d' },
   closed: { fontWeight: 700, color: '#fca5a5' },
+  warn: { fontWeight: 600, color: '#fcd34d' },
   link: { color: '#00d4aa', fontWeight: 700, textDecoration: 'none' },
   source: { fontSize: 11, color: 'rgba(255,255,255,0.55)' },
 };
 
 /** Fresh Google details for this stop (rating, hours that day, photo) — never stored. */
-function GoogleInfo({ info, date }) {
+function GoogleInfo({ info, date, timeLabel = '' }) {
   const [photoFailed, setPhotoFailed] = useState(false);
   if (!info) return null;
   const hours = hoursOn(info.hours, date);
+  const fitNote = hoursNote(hours, timeLabel);
   const author = info.photo?.authors?.[0];
   const closed = info.status === 'CLOSED_PERMANENTLY' ? 'Google lists this as permanently closed'
     : info.status === 'CLOSED_TEMPORARILY' ? 'Google lists this as temporarily closed' : null;
@@ -57,6 +59,7 @@ function GoogleInfo({ info, date }) {
         )}
         {closed && <span style={g.closed} role="note">{closed}</span>}
         {hours && <span>{date.toLocaleDateString('en-AU', { weekday: 'short' })}: {hours}</span>}
+        {fitNote && <span style={g.warn} role="note">{fitNote}</span>}
         {info.mapsUri && <a href={info.mapsUri} target="_blank" rel="noopener noreferrer" style={g.link}>Open in Google Maps</a>}
         <span style={g.source}>Google Maps</span>
       </div>
@@ -96,7 +99,7 @@ export default function StopRow({ stop, base, destination, currency, isNext, don
           {stop.kind === 'activity' && (
             <>
               {act.location && <div style={s.place}>{act.location}{act.localName ? ` · ${act.localName}` : ''}</div>}
-              <GoogleInfo info={google} date={date} />
+              <GoogleInfo info={google} date={date} timeLabel={stop.timeLabel} />
               {act.why && <p style={s.why}>{plainText(act.why)}</p>}
               {act.insiderTip && <div style={s.tip}><strong>Insider tip:</strong> {plainText(act.insiderTip)}</div>}
               {showLocal && act.localName && <div style={s.driverCard} lang="und">{act.localName}</div>}
