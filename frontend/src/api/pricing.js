@@ -16,6 +16,19 @@ export function visitorCountry(timeZone) {
   return TZ_COUNTRY[tz] || TZ_COUNTRY[String(tz).split('/')[0]] || '';
 }
 
+/** The same guess as a country name ("Australia"), or '' when the time zone says nothing. */
+export function visitorCountryName(timeZone) {
+  const code = visitorCountry(timeZone);
+  if (!code) return '';
+  try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || ''; } catch { return ''; }
+}
+
+/** Query string for /recommendations/trending: the visitor's country, so it never assumes one. */
+export function trendingQuery(timeZone) {
+  const name = visitorCountryName(timeZone);
+  return name ? `?country=${encodeURIComponent(name)}` : '';
+}
+
 /** "A$19 AUD", "US$13 USD", "¥1,900 JPY" — the currency is always written out. */
 export function formatPrice(amount, currency) {
   if (typeof amount !== 'number' || !currency) return '';

@@ -53,13 +53,22 @@ function loadInsightIdeas(stop, opts) {
   }).filter(Boolean));
 }
 
+/**
+ * Photo search words for a day trip. The bare name found the wrong place ("Lake Ashi loop" → a desert
+ * road in the US, "Mt Takao" → Shibuya at night), so drop route words and add the country.
+ */
+export function dayTripPhotoQuery(name, stop = {}) {
+  const core = String(name || '').replace(/\b(loop|walk|walks|hike|trail|circuit|day trip|road)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  return [core || name, stop.country].filter(Boolean).join(' ');
+}
+
 /** The route's own day trips as instant ideas. The API sends { name, why }; older plans saved plain names. */
 function dayTripIdeas(stop) {
   return (Array.isArray(stop.dayTrips) ? stop.dayTrips : []).map((t) => {
     const name = typeof t === 'string' ? t : typeof t?.name === 'string' ? t.name : '';
     if (!name.trim()) return null;
     const why = typeof t === 'object' && typeof t.why === 'string' && t.why.trim() ? t.why.trim() : `A day trip from ${stop.name}`;
-    return { id: `daytrip:${name.toLowerCase()}`, name, category: 'Day trip', source: 'route', description: why, photo: name };
+    return { id: `daytrip:${name.toLowerCase()}`, name, category: 'Day trip', source: 'route', description: why, photo: dayTripPhotoQuery(name, stop) };
   }).filter(Boolean);
 }
 

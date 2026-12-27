@@ -69,6 +69,33 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
  * Google's line for that weekday without the day name ("5:00 – 8:30 PM", "Closed"), or null.
  * `date` is the trip day's date; without one there is no single day to show.
  */
+/** "5:45 AM" / "17:30" → minutes after midnight, or null. */
+export function minutesOf(text) {
+  const m = String(text || '').match(/(\d{1,2})(?::(\d{2}))?\s*([AP]M)?/i);
+  if (!m) return null;
+  let h = Number(m[1]) % 12;
+  const min = Number(m[2] || 0);
+  const ap = (m[3] || '').toUpperCase();
+  if (ap === 'PM') h += 12;
+  else if (!ap) h = Number(m[1]);
+  return h > 23 || min > 59 ? null : h * 60 + min;
+}
+
+/**
+ * A warning when the plan's time doesn't fit Google's hours that day ("Closed", or opens after the
+ * plan starts — e.g. a bridge whose ticket booth opens at 9 while the plan walks it at 5:45).
+ */
+export function hoursNote(hoursText, timeLabel) {
+  if (!hoursText || !timeLabel) return null;
+  if (/^closed$/i.test(hoursText.trim())) return 'Google lists it as closed that day — check before you go.';
+  if (/24 hours/i.test(hoursText)) return null;
+  const opens = minutesOf(hoursText);
+  const start = minutesOf(timeLabel);
+  if (opens === null || start === null || start >= opens) return null;
+  const firstTime = hoursText.split(/[–-]/)[0].trim();
+  return `Opens ${firstTime} per Google — the plan has you there earlier, so some parts may still be shut.`;
+}
+
 export function hoursOn(hours, date) {
   if (!Array.isArray(hours) || !(date instanceof Date) || Number.isNaN(date.getTime())) return null;
   const name = WEEKDAYS[(date.getDay() + 6) % 7];

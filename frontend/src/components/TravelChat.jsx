@@ -34,6 +34,7 @@ import { useAuth } from '../context/AuthContext';
 import { analytics } from '../utils/analytics';
 import { chatTripToPrefill } from '../utils/chatHandoff';
 import { companionTrips, tripPlace, tripSuggestions } from '../utils/companion';
+import ChatText from './ChatText';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -257,9 +258,9 @@ export function TravelChat({ trips = [] }) {
                   fontSize: 13, lineHeight: 1.55,
                   color: msg.role === 'user' ? '#06090f' : 'rgba(255,255,255,0.85)',
                   fontWeight: msg.role === 'user' ? 600 : 400,
-                  whiteSpace: 'pre-wrap',
+                  whiteSpace: msg.role === 'user' ? 'pre-wrap' : 'normal',
                 }}>
-                  {msg.content}
+                  {msg.role === 'user' ? msg.content : <ChatText text={msg.content} />}
                 </div>
               )}
             </div>

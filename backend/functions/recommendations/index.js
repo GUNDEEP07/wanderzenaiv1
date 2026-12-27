@@ -934,7 +934,8 @@ async function handleTrending(event) {
   // Query params feed the Claude prompt and the cache key: cap them so callers can't
   // inject long prompts or mint unlimited cache-busting keys.
   const clean = (v, max) => String(v || '').replace(/[\n\r`\\]/g, ' ').trim().slice(0, max);
-  let country = clean(event.queryStringParameters?.country, 60) || 'India';
+  // No country given and none saved → none assumed (it used to default to India for everyone).
+  let country = clean(event.queryStringParameters?.country, 60);
   let interests = clean(event.queryStringParameters?.interests, 200);
 
   if (email) {
@@ -979,7 +980,7 @@ async function handleTrending(event) {
 
   try {
     const interestText = interests ? `Their interests include: ${interests}.` : '';
-    const prompt = `You are a slow travel expert. Suggest 6 slow-travel destinations that are at their best in ${month}, for travelers from ${country}, ONLY in these countries: ${LIVE_COUNTRIES.join(', ')}. ${interestText}
+    const prompt = `You are a slow travel expert. Suggest 6 slow-travel destinations that are at their best in ${month}${country ? `, for travelers from ${country}` : ''}, ONLY in these countries: ${LIVE_COUNTRIES.join(', ')}. ${interestText}
 
 Focus on: towns and regions (not capital cities), good weather or a seasonal highlight in ${month}, quieter alternatives to the famous spots.
 Never suggest a place in a country under a "do not travel" government advisory.

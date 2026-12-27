@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
-import StepDays, { daysStatus } from './StepDays';
+import StepDays, { daysStatus, dayTripPhotoQuery } from './StepDays';
 import { _clearStopInsights } from '../../api/stopInsights';
 import { fetchDestinationInsights } from '../../api/destinationInsights';
 
@@ -119,4 +119,12 @@ test('Google ideas first: rating, credited photo, Google Maps attribution, place
   expect(onSel.mock.calls.at(-1)[0].picks[0]).toMatchObject({ name: 'Queenstown Hill Walking Track', placeId: 'ChIJqueenstownhill01', source: 'google' });
   // Te Anau: Google found nothing → falls back to the insights ideas
   await within(screen.getByRole('region', { name: 'Te Anau' })).findByText('Te Anau Glowworm Caves');
+});
+
+test('day-trip photos search with the country and without route words (Dec 27: wrong photos)', () => {
+  expect(dayTripPhotoQuery('Lake Ashi loop', { name: 'Hakone', country: 'Japan' })).toBe('Lake Ashi Japan');
+  expect(dayTripPhotoQuery('Mt Takao', { name: 'Tokyo', country: 'Japan' })).toBe('Mt Takao Japan');
+  expect(dayTripPhotoQuery('Old Tokaido road walk', { name: 'Hakone', country: 'Japan' })).toBe('Old Tokaido Japan');
+  expect(dayTripPhotoQuery('Nara', { name: 'Kyoto' })).toBe('Nara');
+  expect(dayTripPhotoQuery('Walk', { country: 'Japan' })).toBe('Walk Japan');
 });
