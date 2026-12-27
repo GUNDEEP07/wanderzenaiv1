@@ -60,7 +60,12 @@ export default function Settings() {
   const [whatsapp, setWhatsapp] = useState('');
   const [homeCity, setHomeCity] = useState('');
   const [language, setLanguage] = useState('English');
-  const [currency, setCurrency] = useState('USD ($)');
+  // Kept on this device as 'wz_currency' — the same key the planner reads (it was never saved before).
+  const [currency, setCurrency] = useState(() => {
+    let code = '';
+    try { code = localStorage.getItem('wz_currency') || ''; } catch { /* private mode */ }
+    return CURRENCIES.find(c => c.startsWith(`${code} `)) || 'USD ($)';
+  });
 
   // Account
   const [currentPw, setCurrentPw]       = useState('');
@@ -70,6 +75,7 @@ export default function Settings() {
   const [referralCount, setReferralCount] = useState(0);
   const [plan, setPlan]                 = useState('free');
   const [tripPass, setTripPass]         = useState(null);
+  const [tripCount, setTripCount]       = useState(null);
   const pricing = usePricing();
   const [portalLoading, setPortalLoading] = useState(false);
 
@@ -84,6 +90,7 @@ export default function Settings() {
         const res = await fetch(`${API_URL}/profile`, { headers: { Authorization: `Bearer ${token}` } });
         const d = await res.json();
         if (d.tripPass) setTripPass(d.tripPass);
+        if (Array.isArray(d.pastTrips)) setTripCount(d.pastTrips.length);
         if (d.profile) {
           const p = d.profile;
           setName(p.name || currentUser.displayName || '');
@@ -129,6 +136,7 @@ export default function Settings() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ language }),
       });
+      try { localStorage.setItem('wz_currency', currency.split(' ')[0]); } catch { /* private mode */ }
       showMsg('success', 'Preferences saved');
     } catch { showMsg('error', 'Failed to save.'); }
     setSaving(false);
@@ -240,24 +248,12 @@ export default function Settings() {
                 {LANGUAGES.map(l => <option key={l}>{l}</option>)}
               </select>
             </div>
+            {/* The three notification switches did nothing (no newsletters exist): say what we send. */}
             <div style={s.section}>
-              <div style={s.sectionTitle}>Notifications</div>
-              {[
-                ['Trip ready', 'Email when your itinerary PDF is ready', true],
-                ['Weekly inspiration', 'Destination ideas based on your travel style', false],
-                ['Travel tips', 'Personalised slow travel tips and guides', false],
-              ].map(([label, sub, defaultChecked]) => (
-                <div key={label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 0', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 2 }}>{label}</div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>{sub}</div>
-                  </div>
-                  <label style={{ position: 'relative', display: 'inline-block', width: 40, height: 22, flexShrink: 0 }}>
-                    <input type="checkbox" defaultChecked={defaultChecked} style={{ opacity: 0, width: 0, height: 0 }} onChange={() => {}} />
-                    <span style={{ position: 'absolute', cursor: 'pointer', inset: 0, background: defaultChecked ? '#00d4aa' : 'rgba(255,255,255,0.15)', borderRadius: 22, transition: '0.2s' }} />
-                  </label>
-                </div>
-              ))}
+              <div style={s.sectionTitle}>Emails</div>
+              <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)', lineHeight: 1.5 }}>
+                We email you when a trip is ready or updated, and about your payments. No newsletters.
+              </div>
             </div>
             <button style={s.saveBtn} onClick={savePreferences} disabled={saving}>
               {saving ? 'Saving…' : 'Save preferences'}
@@ -278,7 +274,7 @@ export default function Settings() {
                   <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>
                     {plan === 'subscriber' ? '5 itineraries a month · priority generation'
                      : plan === 'paid_once' ? 'Extra itinerary purchased'
-                     : '1 itinerary per month · PDF download included'}
+                     : '1 free trip a month: your route, Day 1 in full and every later day’s theme'}
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -331,7 +327,7 @@ export default function Settings() {
               <div style={s.sectionTitle}>Usage</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '8px 0', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                 <span style={{ color: 'rgba(255,255,255,0.6)' }}>Total itineraries generated</span>
-                <span style={{ fontWeight: 700 }}>&mdash;</span>
+                <span style={{ fontWeight: 700 }}>{tripCount ?? '—'}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '8px 0' }}>
                 <span style={{ color: 'rgba(255,255,255,0.6)' }}>Member since</span>

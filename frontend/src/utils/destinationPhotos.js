@@ -118,12 +118,15 @@ function sizedUrl(url, size) {
  * React hook — returns a stock photo immediately, then the matching Unsplash photo and
  * its credit once fetched. credit is null while showing a stock photo.
  */
-export function useDestinationPhotoWithCredit(destination = '', keyword = '', size = 'card') {
-  const [state, setState] = useState(() => ({ src: getDestinationPhoto(destination, keyword, size), credit: null }));
+export function useDestinationPhotoWithCredit(destination = '', keyword = '', size = 'card', { stock = true } = {}) {
+  // stock: false → no stand-in photo (src stays null) unless the search finds this place. Used where
+  // a card names one place: a generic city or road-trip photo under "Mt Takao" reads as that place.
+  const first = () => (stock ? getDestinationPhoto(destination, keyword, size) : null);
+  const [state, setState] = useState(() => ({ src: first(), credit: null }));
 
   useEffect(() => {
     let alive = true;
-    setState({ src: getDestinationPhoto(destination, keyword, size), credit: null });
+    setState({ src: first(), credit: null });
     const query = keyword || destination.split(',')[0].trim();
     if (!query) return undefined;
     fetchPhoto(query).then(photo => {
