@@ -76,17 +76,6 @@ CREATE TABLE IF NOT EXISTS email_log (
   signed_url_expires_at TIMESTAMPTZ
 );
 
--- ─── Autocomplete cache table ────────────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS autocomplete_cache (
-  id                    UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  query                 VARCHAR(255) NOT NULL,
-  suggestions           JSONB NOT NULL,
-  created_at            TIMESTAMPTZ DEFAULT NOW(),
-  UNIQUE(query)
-);
-
-CREATE INDEX IF NOT EXISTS idx_autocomplete_query ON autocomplete_cache(query);
-
 -- ─── Foursquare categories table ──────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS foursquare_categories (
   id                    VARCHAR(100) PRIMARY KEY,

@@ -333,12 +333,27 @@ async function handleVideoSearch(event) {
 const AUTOCOMPLETE_TTL_MS = 10 * 60 * 1000;
 const autocompleteMemo = new Map();
 
+// The old autocomplete_cache held Google results (names, coordinates), which Google's terms don't allow us
+// to keep. Nothing reads or writes it since Dec 28 2026; drop it once per container (013). Best-effort.
+let cacheDropped = false;
+async function dropOldAutocompleteCache() {
+  if (cacheDropped) return;
+  cacheDropped = true;
+  try {
+    await getDB().query('DROP TABLE IF EXISTS autocomplete_cache');
+  } catch (err) {
+    log.warn('Could not drop autocomplete_cache', { error: err.message });
+  }
+}
+
 async function handleAutocomplete(event) {
   const query = String(event.queryStringParameters?.query || '').trim().slice(0, 100);
 
   if (query.length < 2) {
     return ok({ suggestions: [] }, event);
   }
+
+  await dropOldAutocompleteCache();
 
   const lowerQuery = query.toLowerCase();
   const hit = autocompleteMemo.get(lowerQuery);
