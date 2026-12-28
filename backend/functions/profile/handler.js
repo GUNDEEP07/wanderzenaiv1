@@ -28,7 +28,7 @@ async function getItinerary(event, db) {
   try {
     await ensureUnlockColumn(db);
     const submissionResult = await db.query(
-      'SELECT email, destination, days, status, currency, traveler_type, travel_date, created_at, plan, unlocked_at FROM submissions WHERE id = $1',
+      'SELECT email, destination, days, status, currency, traveler_type, travel_date, created_at, plan, unlocked_at, user_location FROM submissions WHERE id = $1',
       [submissionId]
     );
     if (submissionResult.rows.length === 0) return json(404, { error: 'Not found' });
@@ -56,6 +56,8 @@ async function getItinerary(event, db) {
       isOwner,
       hasPdf: isOwner && submission.status === 'email_sent',
       travelDate: isOwner && submission.travel_date ? toIsoDate(submission.travel_date) : null,
+      // The city the owner flies from (planner's From box), for the trip page's flights link. Owner only.
+      homeCity: isOwner && submission.user_location ? String(submission.user_location).slice(0, 100) : null,
       locked,
       itinerary,
     });

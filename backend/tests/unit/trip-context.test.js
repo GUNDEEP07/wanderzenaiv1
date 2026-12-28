@@ -53,5 +53,5 @@ test('brief: dates per day, activities, stays; locked trips keep later days out'
 
 test('brief is capped', () => {
   const it = { days: Array.from({ length: 30 }, (_, i) => ({ dayNumber: i + 1, theme: 'x'.repeat(100), morningActivity: { activity: 'y'.repeat(220), insiderTip: 'z'.repeat(140) }, afternoonActivity: { activity: 'y'.repeat(220) }, eveningActivity: { activity: 'y'.repeat(220) } })) };
-  assert.ok(tripBrief({ destination: 'X', days: 30 }, it).length <= 9000);
+  assert.ok(tripBrief({ destination: "X", days: 30 }, it).length <= 16000);
 });

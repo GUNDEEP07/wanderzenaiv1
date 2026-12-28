@@ -25,14 +25,14 @@ const run = async (handler, method, path, tok, extra = {}) => {
   const n = Date.now(), email = `trip${n}@example.com`, tok = token('uT' + n, email), other = token('uX' + n, `x${n}@example.com`);
   const id = `wz_trp${String(n).slice(-6)}_${'B'.repeat(16)}`;
   const key = `itineraries/${email}/it_${n}.pdf`;
-  await db.query(`INSERT INTO submissions (id,email,destination,days,budget,currency,traveler_type,travel_style,travel_date,plan,status) VALUES ($1,$2,'Việt Nam',6,3000,'AUD','Couple','["Nature"]','2026-11-16','paid','email_sent')`, [id, email]);
+  await db.query(`INSERT INTO submissions (id,email,destination,days,budget,currency,traveler_type,travel_style,travel_date,plan,status,user_location) VALUES ($1,$2,'Việt Nam',6,3000,'AUD','Couple','["Nature"]','2026-11-16','paid','email_sent','Melbourne')`, [id, email]);
   await db.query(`INSERT INTO itineraries (id, submission_id, email, destination, itinerary_data, currency, pdf_s3_key, pdf_generated_at) VALUES ($1,$2,$3,'Việt Nam',$4,'AUD',$5,NOW())`, [`it_${n}`, id, email, JSON.stringify({ title: 'T', days: [{ dayNumber: 1, theme: 'x' }] }), key]);
 
   // Public trip data
   let r = await run(profile.handler, 'GET', '/itinerary', tok, { queryStringParameters: { id } });
-  check('owner: travel date (calendar day, not shifted), currency, PDF flag', r.status === 200 && r.json.isOwner === true && r.json.travelDate === '2026-11-16' && r.json.currency === 'AUD' && r.json.hasPdf === true, JSON.stringify({ ...r.json, itinerary: undefined }));
+  check('owner: travel date (calendar day, not shifted), currency, PDF flag', r.status === 200 && r.json.isOwner === true && r.json.travelDate === '2026-11-16' && r.json.currency === 'AUD' && r.json.hasPdf === true && r.json.homeCity === 'Melbourne', JSON.stringify({ ...r.json, itinerary: undefined }));
   r = await run(profile.handler, 'GET', '/itinerary', null, { queryStringParameters: { id } });
-  check('share link (signed out): the plan, but no travel date or PDF', r.status === 200 && r.json.isOwner === false && r.json.travelDate === null && r.json.hasPdf === false && r.json.itinerary?.days?.length === 1, JSON.stringify({ ...r.json, itinerary: undefined }));
+  check('share link (signed out): the plan, but no travel date or PDF', r.status === 200 && r.json.isOwner === false && r.json.travelDate === null && r.json.homeCity === null && r.json.hasPdf === false && r.json.itinerary?.days?.length === 1, JSON.stringify({ ...r.json, itinerary: undefined }));
   r = await run(profile.handler, 'GET', '/itinerary', other, { queryStringParameters: { id } });
   check('someone else signed in: no travel date', r.status === 200 && r.json.isOwner === false && r.json.travelDate === null, JSON.stringify({ ...r.json, itinerary: undefined }));
   r = await run(profile.handler, 'GET', '/itinerary', 'garbage.token.here', { queryStringParameters: { id } });
