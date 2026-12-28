@@ -4,7 +4,9 @@
 import { useState } from 'react';
 import { routeStops } from '../../utils/tripPlan';
 import { stayPlan, flightsUrl } from '../plantrip/StepStays';
-import { bookingUrl, toursUrl, hasPartnerIds } from '../../utils/partnerLinks';
+import { bookingUrl, toursUrl, hasPartnerIds, staySearch } from '../../utils/partnerLinks';
+import { addDaysIso } from '../../utils/tripDates';
+import { homeCity } from '../../utils/seasons';
 
 const s = {
   card: { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 16, padding: 18, marginBottom: 16 },
@@ -27,7 +29,7 @@ function loadTicks(id) {
 /**
  * @param {{ tripId: string, itinerary: object, travelDate?: string|null, adults?: number, from?: string }} props
  */
-export default function BookingChecklist({ tripId, itinerary, travelDate = null, adults = 2, from = '' }) {
+export default function BookingChecklist({ tripId, itinerary, travelDate = null, adults = 2, from = homeCity() }) {
   const [ticks, setTicks] = useState(() => loadTicks(tripId));
   const route = routeStops(itinerary);
   if (!route.length) return null;
@@ -44,8 +46,10 @@ export default function BookingChecklist({ tripId, itinerary, travelDate = null,
     try { localStorage.setItem(storeKey(tripId), JSON.stringify([...next])); } catch { /* private mode */ }
   };
 
-  const place = (st) => [st.name, st.country].filter(Boolean).join(', ');
-  const flights = flightsUrl({ from, firstStop: route[0], lastStop: route[route.length - 1], startDate: travelDate || '', endDate: '' });
+  const place = (st) => staySearch(st);
+  // Fly home on the last day, so Google prices a real return (it guessed one before).
+  const endDate = travelDate ? addDaysIso(travelDate, totalDays - 1) : '';
+  const flights = flightsUrl({ from, firstStop: route[0], lastStop: route[route.length - 1], startDate: travelDate || '', endDate });
 
   return (
     <section style={s.card} aria-labelledby="wz-book">
