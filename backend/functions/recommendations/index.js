@@ -12,6 +12,8 @@ const { LIVE_COUNTRIES } = require('/opt/nodejs/curated-routes');
 const { ensureUnlockColumn, isLocked } = require('/opt/nodejs/trip-access');
 const { pickCompanionTrip, tripBrief } = require('/opt/nodejs/trip-context');
 const googlePlaces = require('/opt/nodejs/google-places');
+const googleRoutes = require('/opt/nodejs/google-routes');
+const googleWeather = require('/opt/nodejs/google-weather');
 const { searchPhoto, normaliseQuery } = require('./photos');
 const { searchVideos, normaliseVideoQuery } = require('./videos');
 
@@ -77,7 +79,11 @@ exports.handler = async (event) => {
   log.info('Recommendations request', { path, method: event.httpMethod });
 
   try {
-    if (path.includes('/places/ideas')) {
+    if (path.includes('/route-times')) {
+      return await handleRouteTimes(event);
+    } else if (path.includes('/trip-weather')) {
+      return await handleTripWeather(event);
+    } else if (path.includes('/places/ideas')) {
       return await handlePlaceIdeas(event);
     } else if (path.includes('/places/details')) {
       return await handlePlaceDetails(event);
@@ -146,6 +152,107 @@ async function handlePlaceIdeas(event) {
     log.warn('Google ideas failed', { error: err.message });
     return respond(502, { error: 'Google Places failed' }, event);
   }
+}
+
+const MAX_LEGS = 15;
+
+/** One town from the client: name/region/country text and optional coordinates. */
+function townFromBody(t) {
+  if (!t || typeof t !== 'object') return null;
+  const text = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
+  const name = text(t.name);
+  const region = text(t.region);
+  const country = text(t.country);
+  if (!name || name.length > 80 || region.length > 80 || country.length > 60 || /[<>{}\[\]`$\\"]/.test(name + region + country)) return null;
+  const lat = typeof t.lat === 'number' && Number.isFinite(t.lat) && Math.abs(t.lat) <= 90 ? t.lat : null;
+  const lng = typeof t.lng === 'number' && Number.isFinite(t.lng) && Math.abs(t.lng) <= 180 ? t.lng : null;
+  return { name, region, country, lat: lat !== null && lng !== null ? lat : null, lng: lat !== null && lng !== null ? lng : null };
+}
+
+/**
+ * POST /route-times { legs: [{ from: town, to: town }] } → { legs: [{ driveMin, transitMin }] }.
+ * Real Google travel times for the planner's route cards and the trip page. Public (guests plan
+ * too), rate-limited per user or IP, live only — nothing is stored.
+ */
+async function handleRouteTimes(event) {
+  let body;
+  try { body = JSON.parse(event.body || '{}'); } catch { return respond(400, { error: 'Invalid JSON' }, event); }
+  const raw = Array.isArray(body?.legs) ? body.legs : null;
+  if (!raw || !raw.length || raw.length > MAX_LEGS) return respond(400, { error: `legs: 1–${MAX_LEGS} { from, to } towns` }, event);
+  const legs = raw.map((l) => [townFromBody(l?.from), townFromBody(l?.to)]);
+  if (legs.some(([a, b]) => !a || !b)) return respond(400, { error: 'Each leg needs from and to towns with a name' }, event);
+  if (!googleRoutes.enabled()) return respond(503, { error: 'Google Routes unavailable' }, event);
+
+  const user = await optionalUser(event).catch(() => null);
+  const limited = await rateLimitedResponse('routeTimes', user ? userSubject(user) : ipSubject(event), event);
+  if (limited) return limited;
+
+  // The same pair asked twice (two route cards share a leg) costs one lookup.
+  const seen = new Map();
+  const times = await Promise.all(legs.map(([a, b]) => {
+    const key = JSON.stringify([a, b]);
+    if (!seen.has(key)) seen.set(key, googleRoutes.legTimes(a, b));
+    return seen.get(key);
+  }));
+  return respond(200, { source: 'google', legs: times }, event, { 'Cache-Control': 'private, max-age=3600' });
+}
+
+/**
+ * GET /trip-weather?id=<trip> → daily forecast for the trip days within Google's 10-day window.
+ * Owner only (the dates are private; share-link viewers never get them). Live only.
+ */
+async function handleTripWeather(event) {
+  const id = String(event.queryStringParameters?.id || '');
+  if (!SUBMISSION_ID.test(id)) return respond(400, { error: 'id required' }, event);
+  const auth = await authenticateOrRespond(event);
+  if (auth.response) return auth.response;
+  const { user } = auth;
+  if (!googleWeather.enabled()) return respond(503, { error: 'Google Weather unavailable' }, event);
+
+  const db = getDB();
+  const sub = (await db.query(
+    `SELECT s.id, s.travel_date, i.itinerary_data
+       FROM submissions s JOIN itineraries i ON i.submission_id = s.id
+      WHERE s.id = $1 AND LOWER(s.email) = LOWER($2) LIMIT 1`,
+    [id, user.email]
+  )).rows[0];
+  if (!sub) return respond(404, { error: 'Not found' }, event);
+  if (!sub.travel_date) return respond(200, { source: 'google', days: [], reason: 'no_dates' }, event);
+
+  const limited = await rateLimitedResponse('tripWeather', userSubject(user), event);
+  if (limited) return limited;
+
+  const it = sub.itinerary_data || {};
+  const bases = Array.isArray(it.route?.bases) ? it.route.bases : [];
+  const days = Array.isArray(it.days) ? it.days : [];
+  const fallbackTown = { name: String(it.destination || '').split(',')[0], lat: null, lng: null };
+  const plan = googleWeather.forecastPlan({
+    travelDate: sub.travel_date,
+    days,
+    bases: bases.length ? bases : [fallbackTown],
+    today: new Date().toISOString().slice(0, 10),
+  });
+  if (!plan.inWindow.length) return respond(200, { source: 'google', days: [], opensOn: plan.opensOn }, event);
+
+  // One forecast per town; towns without coordinates are located with Places (live, ID only kept nowhere).
+  const forecasts = new Map();
+  for (const { base } of plan.inWindow) {
+    if (forecasts.has(base.name)) continue;
+    forecasts.set(base.name, (async () => {
+      let point = Number.isFinite(base.lat) && Number.isFinite(base.lng) ? { lat: base.lat, lng: base.lng } : null;
+      if (!point && googlePlaces.enabled()) {
+        const hit = (await googlePlaces.searchText([base.name, base.country].filter(Boolean).join(', '), { pageSize: 1 }).catch(() => []))[0];
+        if (hit?.location) point = hit.location;
+      }
+      return point ? googleWeather.dailyForecast(point).catch((err) => { log.warn('Google weather failed', { error: err.message }); return []; }) : [];
+    })());
+  }
+  const out = [];
+  for (const row of plan.inWindow) {
+    const f = (await forecasts.get(row.base.name)).find((d) => d.date === row.date);
+    if (f) out.push({ dayNumber: row.dayNumber, base: row.base.name, ...f, rainy: (f.rainPct ?? 0) >= googleWeather.RAINY_PCT });
+  }
+  return respond(200, { source: 'google', days: out }, event, { 'Cache-Control': 'private, max-age=1800' });
 }
 
 /** Fresh Google details for the place IDs on one trip day (trip page). Live only. */
@@ -864,7 +971,39 @@ async function companionTrip(email, tripId) {
   const it = await db.query('SELECT itinerary_data FROM itineraries WHERE submission_id = $1 LIMIT 1', [chosen.id]);
   if (!it.rows.length) return null;
   const locked = isLocked(chosen);
-  return { submission: chosen, locked, brief: tripBrief(chosen, it.rows[0].itinerary_data, { locked }) };
+  const itinerary = it.rows[0].itinerary_data;
+  const forecast = await tripForecastText(chosen, itinerary);
+  return { submission: chosen, locked, brief: tripBrief(chosen, itinerary, { locked }) + forecast };
+}
+
+/**
+ * Forecast lines for the companion when trip days fall in Google's 10-day window. Only dates and
+ * towns are used (both visible even on a locked trip). Best-effort: '' on any trouble.
+ */
+async function tripForecastText(submission, itinerary) {
+  if (!submission?.travel_date || !googleWeather.enabled()) return '';
+  try {
+    const bases = Array.isArray(itinerary?.route?.bases) ? itinerary.route.bases.filter((b) => Number.isFinite(b.lat) && Number.isFinite(b.lng)) : [];
+    if (!bases.length) return '';
+    const plan = googleWeather.forecastPlan({
+      travelDate: submission.travel_date,
+      days: Array.isArray(itinerary.days) ? itinerary.days : [],
+      bases,
+      today: new Date().toISOString().slice(0, 10),
+    });
+    if (!plan.inWindow.length) return '';
+    const byTown = new Map();
+    const rows = [];
+    for (const r of plan.inWindow) {
+      if (!byTown.has(r.base.name)) byTown.set(r.base.name, googleWeather.dailyForecast({ lat: r.base.lat, lng: r.base.lng }).catch(() => []));
+      const f = (await byTown.get(r.base.name)).find((d) => d.date === r.date);
+      if (f) rows.push({ dayNumber: r.dayNumber, date: r.date, base: r.base.name, ...f });
+    }
+    return googleWeather.formatForecastForPrompt(rows);
+  } catch (err) {
+    log.warn('Companion forecast failed', { error: err.message });
+    return '';
+  }
 }
 
 function companionPrompt(brief) {
@@ -878,6 +1017,7 @@ ${brief}
 How to answer:
 - Answer about THIS trip first: use its days, places, times, stays and tips by name ("On Day 2 you're driving to Glenorchy…").
 - General know-how is welcome (packing, weather patterns for the season, getting around, etiquette, booking ahead), but say "usually" or "check before you go" for anything that changes: opening hours, prices, timetables, road closures, weather forecasts. Never invent bookings, prices or confirmations.
+- If a FORECAST section is given, use it for weather questions (say it's Google's forecast and can change); without it, talk about typical weather for the season only.
 - Days marked LOCKED: you only know their theme. Don't make up their details — say they can unlock every day from the trip page.
 - If they want a day changed, suggest a concrete alternative in a sentence or two, then tell them to use "Adjust this day" on their trip page to rewrite it properly.
 - If they want to plan a different trip, tell them to tap "New trip" at the top of this chat.

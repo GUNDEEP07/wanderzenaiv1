@@ -21,6 +21,24 @@ const {
   formatRouteOverview, formatRouteForDays, formatPrefsForItinerary, basesForDays, dayPlan: dayPlanOf,
 } = require('/opt/nodejs/route-plan');
 
+const googleRoutes = require('/opt/nodejs/google-routes');
+
+/**
+ * Real travel times between the route's bases (Google Routes, drive + transit) as prompt lines.
+ * Prompt only — never saved with the trip (Google terms). Best-effort: '' on any trouble.
+ */
+async function googleTravelText(route, submissionId) {
+  if (!route?.bases?.length || route.bases.length < 2 || !googleRoutes.enabled()) return '';
+  try {
+    const legs = await Promise.all(googleRoutes.legsOf(route.bases).map(([a, b]) => googleRoutes.legTimes(a, b)));
+    log.info('Google travel times', { submissionId, legs: legs.map((l) => `${l.driveMin ?? '-'}/${l.transitMin ?? '-'}`) });
+    return googleRoutes.formatLegsForPrompt(route.bases, legs);
+  } catch (err) {
+    log.warn('Google travel times failed', { submissionId, error: err.message });
+    return '';
+  }
+}
+
 /** "Takayama, Gifu, Japan" — what Foursquare's `near` geocodes best. */
 const placeOf = (b) => [b.name, b.region, b.country].filter(Boolean).join(', ');
 
@@ -182,7 +200,7 @@ ${fsTips ? `
 Real verified venues in ${destination} — reference these specifically by name and include their map links:
 ${fsTips}
 
-For each venue mentioned: include the venue name exactly as given (put it in "location"). Do NOT write URLs or markdown links anywhere in the text; the app adds map links itself.` : ''}${venuesContext}${formatRouteOverview(picksPlan?.route)}${formatPrefsForItinerary(picksPlan?.prefs)}
+For each venue mentioned: include the venue name exactly as given (put it in "location"). Do NOT write URLs or markdown links anywhere in the text; the app adds map links itself.` : ''}${venuesContext}${formatRouteOverview(picksPlan?.route)}${picksPlan?.googleLegsText || ''}${formatPrefsForItinerary(picksPlan?.prefs)}
 
 Return ONLY this JSON (no extra text):
 ${picksPlan?.route ? META_SCHEMA_WITH_STAYS : META_SCHEMA}`;
@@ -233,7 +251,7 @@ Rules:
 - Costs in ${currency} (${currencySymbol})
 - localName: the place's name in the local language and script when it differs from "location" (so it can be shown to a driver); otherwise null
 - No URLs or markdown links in any field
-${fsTips ? `\n\nReal verified venues — when you reference any of these venues, set venueName to the EXACT name from this list:\n${fsTips}\n\nFor EVERY activity that references a verified venue above, set venueName to the exact venue name (e.g. "venueName":"Kiyomizu-dera Temple (清水寺)"). If the activity doesn't reference one of these venues, set venueName to null.` : ''}${formatRouteForDays(picksPlan?.route, dayNumbers)}${formatPrefsForItinerary(picksPlan?.prefs)}${venuesContext}${extraRules}
+${fsTips ? `\n\nReal verified venues — when you reference any of these venues, set venueName to the EXACT name from this list:\n${fsTips}\n\nFor EVERY activity that references a verified venue above, set venueName to the exact venue name (e.g. "venueName":"Kiyomizu-dera Temple (清水寺)"). If the activity doesn't reference one of these venues, set venueName to null.` : ''}${formatRouteForDays(picksPlan?.route, dayNumbers)}${picksPlan?.googleLegsText || ''}${formatPrefsForItinerary(picksPlan?.prefs)}${venuesContext}${extraRules}
 
 Return ONLY a JSON object with a "days" array containing ${dayNumbers.length} day object(s):
 {
@@ -514,6 +532,8 @@ async function generate(event, db, ctl) {
       routeBases: submission.picksPlan.route ? submission.picksPlan.route.bases.map(b => `${b.name}:${b.days}`) : null,
     });
     const route = submission.picksPlan.route;
+    // In memory only: picksPlan is never written back, so Google's times aren't stored.
+    submission.picksPlan.googleLegsText = await googleTravelText(route, submissionId);
 
     const currencySymbol = getCurrencySymbol(submission.currency);
 

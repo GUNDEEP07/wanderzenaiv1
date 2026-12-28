@@ -14,6 +14,8 @@ import LockedDay, { lockedRange, unlockExtras } from '../components/itinerary/Lo
 import StopRow from '../components/itinerary/StopRow';
 import { fetchPlaceDetails } from '../api/googlePlaces';
 import TripOverview from '../components/itinerary/TripOverview';
+import DayWeather from '../components/itinerary/DayWeather';
+import { fetchTripWeather } from '../api/googleTravel';
 import BookingChecklist from '../components/itinerary/BookingChecklist';
 
 /** How often the page checks on a day being rewritten. */
@@ -92,6 +94,8 @@ export default function ItineraryView() {
   // Free trips: Day 1 only until the owner unlocks (trip-access.js on the API).
   const [unlockBusy, setUnlockBusy] = useState(false);
   const [unlockError, setUnlockError] = useState(null);
+  // Google's forecast for the trip days in the next 10 days (owner only, live — never saved).
+  const [weather, setWeather] = useState({ days: [], opensOn: null });
 
   const wantsDownload = new URLSearchParams(location.search || '').get('download') === '1';
   const wantsUnlock = new URLSearchParams(location.search || '').get('unlock') === '1';
@@ -260,6 +264,21 @@ export default function ItineraryView() {
   };
 
   const day = useMemo(() => days.find(d => d.dayNumber === selectedDay) || null, [days, selectedDay]);
+
+  useEffect(() => {
+    if (!data?.isOwner || !data?.travelDate) return undefined;
+    let alive = true;
+    (async () => {
+      try {
+        const token = await getIdToken();
+        const w = await fetchTripWeather(id, token);
+        if (alive) setWeather(w);
+      } catch { /* no forecast line */ }
+    })();
+    return () => { alive = false; };
+    // Once per trip and owner: getIdToken can be a new function on every render.
+  }, [id, data?.isOwner, data?.travelDate]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dayForecast = day ? weather.days.find(w => w.dayNumber === day.dayNumber) || null : null;
   const stops = useMemo(() => dayStops(day), [day]);
   // Google details for the day on screen (rating, hours, photo), fetched fresh — Google's terms
   // let us keep only place IDs. Nothing shows if Google is unavailable.
@@ -391,6 +410,13 @@ export default function ItineraryView() {
                     )}
                   </div>
                   {formatMoney(day.dailyCost, currency) && <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)', marginTop: 4 }}>Day budget ≈ {formatMoney(day.dailyCost, currency)}</div>}
+                  <DayWeather
+                    forecast={dayForecast}
+                    opensOn={weather.opensOn}
+                    onAdjust={!data.locked && !day.locked && adjust
+                      ? () => document.getElementById('wz-adjust-day')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+                      : null}
+                  />
                 </div>
 
                 {day.locked ? (
@@ -427,7 +453,7 @@ export default function ItineraryView() {
                   ))}
                 </ol>
 
-                {!data.locked && <AdjustDay dayNumber={day.dayNumber} summary={adjust} onStart={startAdjust} />}
+                {!data.locked && <div id="wz-adjust-day"><AdjustDay dayNumber={day.dayNumber} summary={adjust} onStart={startAdjust} /></div>}
                 </>)}
 
                 <div style={s.pager}>

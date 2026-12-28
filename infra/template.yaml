@@ -673,6 +673,18 @@ Resources:
             RestApiId: !Ref WanderZenApi
             Path: /places/details
             Method: GET
+        PostRouteTimes:
+          Type: Api
+          Properties:
+            RestApiId: !Ref WanderZenApi
+            Path: /route-times
+            Method: POST
+        GetTripWeather:
+          Type: Api
+          Properties:
+            RestApiId: !Ref WanderZenApi
+            Path: /trip-weather
+            Method: GET
         GetVideoSearch:
           Type: Api
           Properties:

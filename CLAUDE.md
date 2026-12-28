@@ -212,6 +212,15 @@ AI-powered slow-travel itinerary SaaS. Live at wanderzenai.com. Solo-maintained.
   `wanderzenai-places-server` (secret `GOOGLE_PLACES_API_KEY`; Places, Places (New), Routes, Weather only) and web key
   `wanderzenai-web-firebase` (repo variable `FIREBASE_API_KEY`; our web addresses + Identity Toolkit/Token Service only).
   Never write a key into a workflow file; the Firebase build step fails if the variable is missing.
+- Google Routes + Weather (Dec 28 2026, Gundeep chose "Weather + travel times", drive + transit, warn over the
+  travel limit, weather on trip page + companion — NOT PDF/email): `layers/shared/nodejs/google-routes.js` (computeRoutes,
+  field mask duration/distance, DRIVE + TRANSIT) and `google-weather.js` (forecast.days:lookup, 10 days). Both live only,
+  in-memory cache per container, nothing stored (Google terms). Endpoints in recommendations: POST /route-times (public,
+  `routeTimes` limit, ≤15 legs) → StepRoute cards/chosen route + TripOverview (`api/googleTravel.js` useLegTimes, falls back
+  to the route's own estimate); GET /trip-weather?id= (owner only, `tripWeather` limit) → `itinerary/DayWeather.jsx`
+  (≥60% rain → "Adjust this day" nudge). The generator adds Google's leg times to its prompts only (`googleTravelText`,
+  picksPlan.googleLegsText — never saved); the companion gets forecast lines (`tripForecastText`). Dates: pg DATE comes
+  back as LOCAL midnight — use `dateOfTripDay` (google-weather.js), not getUTC*. e2e `google-travel`.
 - Free-trip copy: never promise "the full guide" for free — free = route + Day 1 + day themes (see Free trips).
 - Photos: Unsplash only through the backend `GET /photos/search` (key stays server-side, cached);
   every API photo shows its credit via `components/PhotoCredit.jsx` (Unsplash API Guidelines).
