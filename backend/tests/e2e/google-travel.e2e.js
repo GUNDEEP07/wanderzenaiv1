@@ -49,6 +49,12 @@ const ITIN = {
 (async () => {
   const db = getDB();
   await db.query('DELETE FROM rate_limits').catch(() => {});
+  // 013: the old Google-results cache is dropped on the first search-box call.
+  await db.query('CREATE TABLE IF NOT EXISTS autocomplete_cache (query VARCHAR(255) UNIQUE, suggestions JSONB)');
+  const kyoto = await call({ path: '/recommendations/autocomplete', qs: { query: 'Kyoto' } });
+  check('search box still answers from our own list', kyoto.status === 200 && kyoto.json.suggestions?.[0]?.name === 'Kyoto', JSON.stringify(kyoto.json).slice(0, 120));
+  const gone = await db.query("SELECT to_regclass('autocomplete_cache') AS t");
+  check('old autocomplete_cache table is dropped', gone.rows[0].t === null, String(gone.rows[0].t));
   const n = Date.now();
   const me = `weather${n}@example.com`, other = `stranger${n}@example.com`;
   const meTok = token(`u${n}`, me), otherTok = token(`o${n}`, other);
