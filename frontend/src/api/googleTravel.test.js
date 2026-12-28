@@ -61,3 +61,12 @@ test('usableLeg: no Google times for flights, ferries or answers over twice the 
   const hanoi = { name: 'Hanoi' }; const hoiAn = { name: 'Hoi An', transferIn: { mode: 'flight', hours: 2.5 } };
   expect(longestLeg([hanoi, hoiAn], { [legKey(hanoi, hoiAn)]: { driveMin: 699, transitMin: 885 } })).toBeNull();
 });
+
+test('usableLeg: a train leg with only a car time falls back to the estimate (Japan, UAT Dec 29)', () => {
+  const { usableLeg } = require('./googleTravel');
+  expect(usableLeg({ transferIn: { mode: 'train', hours: 2.75, note: 'Shinkansen via Odawara' } }, { driveMin: 295, transitMin: null })).toBeNull();
+  const both = { driveMin: 295, transitMin: 160 };
+  expect(usableLeg({ transferIn: { mode: 'train', hours: 2.75 } }, both)).toBe(both);
+  const car = { driveMin: 101, transitMin: null };
+  expect(usableLeg({ transferIn: { mode: 'car', hours: 2 } }, car)).toBe(car);
+});

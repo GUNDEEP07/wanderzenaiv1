@@ -196,9 +196,17 @@ describe('Google travel times (Dec 28 2026)', () => {
 
   test('chosen route: each transfer shows Google times under the estimate', () => {
     const [kyoto, takayama] = route.bases;
+    withTimes({ [gt.legKey(kyoto, takayama)]: { driveMin: 200, transitMin: 190 } });
+    render(<StepRoute {...props} route={route} options={[]} />);
+    expect(screen.getByText(/Train · ~3.5 h — via Nagoya/)).toBeInTheDocument();
+    expect(screen.getByText('3 h 20 by car · 3 h 10 by public transport')).toBeInTheDocument();
+  });
+
+  test('chosen route: a train leg with only a car time keeps just the estimate (Japan, UAT Dec 29)', () => {
+    const [kyoto, takayama] = route.bases;
     withTimes({ [gt.legKey(kyoto, takayama)]: { driveMin: 200, transitMin: null } });
     render(<StepRoute {...props} route={route} options={[]} />);
     expect(screen.getByText(/Train · ~3.5 h — via Nagoya/)).toBeInTheDocument();
-    expect(screen.getByText('3 h 20 by car')).toBeInTheDocument();
+    expect(screen.queryByText('3 h 20 by car')).toBeNull();
   });
 });

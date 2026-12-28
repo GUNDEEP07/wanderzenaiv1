@@ -144,3 +144,11 @@ test('routes: Google times are not used for flights, ferries or implausible answ
   assert.doesNotMatch(text, /Hanoi → Hoi An/);
   assert.match(text, /Hoi An → Hue: 2 h 47 by car/);
 });
+
+test('usableLeg: train/bus legs need a Google transit time (Japan has none, UAT Dec 29)', () => {
+  const { usableLeg } = require(path.join(__dirname, '../../layers/shared/nodejs/google-routes.js'));
+  assert.equal(usableLeg({ transferIn: { mode: 'Train', hours: 2.75 } }, { driveMin: 295, transitMin: null }), null);
+  assert.equal(usableLeg({ transferIn: { mode: 'Bus', hours: 2 } }, { driveMin: 62, transitMin: null }), null);
+  const car = { driveMin: 101, transitMin: null };
+  assert.equal(usableLeg({ transferIn: { mode: 'car', hours: 2 } }, car), car);
+});

@@ -152,6 +152,7 @@ test('autocomplete: Autocomplete (New) + Essentials details, field masks, countr
       assert.equal(opts.method, 'POST');
       assert.match(opts.headers['X-Goog-FieldMask'], /suggestions\.placePrediction\.placeId/);
       assert.equal(JSON.parse(opts.body).input, 'Takayama');
+      assert.equal(JSON.parse(opts.body).languageCode, 'en');
       assert.deepEqual(JSON.parse(opts.body).includedPrimaryTypes, ['locality', 'postal_town', 'administrative_area_level_3', 'administrative_area_level_1', 'country']);
       return { ok: true, json: async () => ({ suggestions: [
         { placePrediction: { placeId: 'ChIJTakayama00000', text: { text: 'Takayama, Gifu, Japan' }, structuredFormat: { mainText: { text: 'Takayama' }, secondaryText: { text: 'Gifu, Japan' } } } },
@@ -161,6 +162,7 @@ test('autocomplete: Autocomplete (New) + Essentials details, field masks, countr
       ] }) };
     }
     assert.equal(opts.headers['X-Goog-FieldMask'], 'id,location,formattedAddress');
+    assert.match(url, /\?languageCode=en/);
     if (url.includes('ChIJBroken')) return { ok: false, status: 404, json: async () => ({}) };
     return { ok: true, json: async () => ({ id: 'ChIJTakayama00000', location: { latitude: 36.146, longitude: 137.252 }, formattedAddress: 'Takayama, Gifu, Japan' }) };
   };

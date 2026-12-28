@@ -205,9 +205,12 @@ export default function PlanTrip() {
     setForm(f => ({ ...f, [key]: val, ...(key === 'datesFlexible' && val ? { travelDate: '', travelDateEnd: '' } : {}) }));
     setErrors(e => ({ ...e, [key]: '', ...(key === 'datesFlexible' ? { travelDate: '', travelDateEnd: '' } : {}) }));
   };
+  // Takes a number or an updater (d => d + 1), so two quick taps on "+" both count.
   const setDays = (n) => {
-    const days = Math.min(MAX_DAYS, Math.max(MIN_DAYS, n));
-    setForm(f => ({ ...f, days, travelDateEnd: endDateFor(f.travelDate, days) || f.travelDateEnd }));
+    setForm(f => {
+      const days = Math.min(MAX_DAYS, Math.max(MIN_DAYS, typeof n === 'function' ? n(f.days) : n));
+      return { ...f, days, travelDateEnd: endDateFor(f.travelDate, days) || f.travelDateEnd };
+    });
     setErrors(e => ({ ...e, days: '', travelDateEnd: '' }));
   };
   const setStartDate = (iso) => {
