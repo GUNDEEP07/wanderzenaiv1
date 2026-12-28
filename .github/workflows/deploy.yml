@@ -289,12 +289,21 @@ jobs:
           # Partner ids are public (repo variables, not secrets). Unset → plain links, no commission claimed.
           VITE_BOOKING_AID: ${{ vars.BOOKING_AFFILIATE_ID }}
           VITE_GYG_PARTNER_ID: ${{ vars.GYG_PARTNER_ID }}
-          VITE_FIREBASE_API_KEY: AIzaSyDn3rruHLzzqCIWFuL0_5nwEwB69MvDTnk
+          # Firebase web key: public by design (it ships in the site), restricted in Google Cloud to our
+          # web addresses + Identity Toolkit/Token Service. Set as repo variable FIREBASE_API_KEY (a secret
+          # of the same name also works). Never write it here: the old key leaked from this file (Dec 2026).
+          VITE_FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY || secrets.FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: wanderzenai-9c343.firebaseapp.com
           VITE_FIREBASE_PROJECT_ID: wanderzenai-9c343
           # No Unsplash key here any more: photos come from the backend proxy (/photos/search),
           # so the key is no longer shipped in the public bundle.
-        run: npm run build
+        run: |
+          # Without the key the site builds but nobody can sign in, so stop here instead.
+          if [ -z "${VITE_FIREBASE_API_KEY}" ]; then
+            echo "::error title=FIREBASE_API_KEY missing::Add the repo variable FIREBASE_API_KEY (Settings → Secrets and variables → Actions → Variables)."
+            exit 1
+          fi
+          npm run build
 
       - name: Get S3 bucket name
         id: get-bucket
