@@ -48,3 +48,16 @@ test('fetchLegTimes without an API URL (tests, preview builds) asks nobody', asy
   expect(await fetchLegTimes([[{ name: 'A' }, { name: 'B' }]], { fetchImpl })).toEqual({});
   expect(fetchImpl).not.toHaveBeenCalled();
 });
+
+test('usableLeg: no Google times for flights, ferries or answers over twice the estimate (live, Dec 28)', () => {
+  const { usableLeg } = require('./googleTravel');
+  const ok = { driveMin: 167, transitMin: 246 };
+  expect(usableLeg({ transferIn: { mode: 'car', hours: 3.5 } }, ok)).toBe(ok);
+  expect(usableLeg({ transferIn: { mode: 'flight', hours: 2.5 } }, { driveMin: 699, transitMin: 885 })).toBeNull();
+  expect(usableLeg({ transferIn: { mode: 'car', hours: 3, note: 'Car + short ferry' } }, { driveMin: null, transitMin: 409 })).toBeNull();
+  expect(usableLeg({ transferIn: { mode: 'train', hours: 2 } }, { driveMin: 300 })).toBeNull();
+  expect(usableLeg({}, ok)).toBe(ok);
+  // A route with a flight leg keeps its own estimate on the card.
+  const hanoi = { name: 'Hanoi' }; const hoiAn = { name: 'Hoi An', transferIn: { mode: 'flight', hours: 2.5 } };
+  expect(longestLeg([hanoi, hoiAn], { [legKey(hanoi, hoiAn)]: { driveMin: 699, transitMin: 885 } })).toBeNull();
+});

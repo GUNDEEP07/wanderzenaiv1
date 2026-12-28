@@ -105,6 +105,27 @@ async function legTimes(fromTown, toTown, { fetchImpl = fetch, now = Date.now() 
   return value;
 }
 
+/** Legs Google can't route: flights, and stops reached by boat or ferry (Lan Ha Bay, islands). */
+const NO_GOOGLE_RE = /flight|plane|fly|boat|ferry|cruise|ship/i;
+
+/**
+ * Google's time for a leg, or null when it shouldn't be trusted (live test Dec 28 2026: Hanoi → Hoi An
+ * is a flight but Google said "11 h 39 by car"; Ninh Binh → Lan Ha Bay needs a ferry and Google said
+ * "6 h 49 by public transport" against a 3 h route). Rules: never for flight/boat legs, and not when
+ * the fastest Google time is more than twice the route's own estimate.
+ * @param {object} toBase the base the leg arrives at (its transferIn describes the leg)
+ */
+function usableLeg(toBase, leg) {
+  if (!leg) return null;
+  const t = toBase?.transferIn;
+  if (t && NO_GOOGLE_RE.test(`${t.mode || ''} ${t.note || ''}`)) return null;
+  const fast = fastestMin(leg);
+  if (fast === null) return null;
+  const est = Number(t?.hours);
+  if (est > 0 && fast > est * 60 * 2) return null;
+  return leg;
+}
+
 /** The faster of the two modes, or null. */
 function fastestMin(leg) {
   const opts = [leg?.driveMin, leg?.transitMin].filter((m) => typeof m === 'number');
@@ -133,7 +154,7 @@ function formatLegsForPrompt(bases, legs) {
   (legs || []).forEach((leg, i) => {
     const from = bases?.[i];
     const to = bases?.[i + 1];
-    if (!from || !to || !leg) return;
+    if (!from || !to || !usableLeg(to, leg)) return;
     const parts = [];
     if (typeof leg.driveMin === 'number') parts.push(`${formatMinutes(leg.driveMin)} by car`);
     if (typeof leg.transitMin === 'number') parts.push(`${formatMinutes(leg.transitMin)} by public transport`);
@@ -156,6 +177,7 @@ module.exports = {
   legTimes,
   legsOf,
   fastestMin,
+  usableLeg,
   overLimit,
   formatMinutes,
   formatLegsForPrompt,

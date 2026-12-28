@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DestinationSearch } from './DestinationSearch';
 import RouteMap from '../map/RouteMap';
-import { useLegTimes, longestLeg, legText, overLimit, limitText, legKey, formatMinutes, fastestMin } from '../../api/googleTravel';
+import { useLegTimes, longestLeg, legText, overLimit, limitText, legKey, formatMinutes, fastestMin, usableLeg } from '../../api/googleTravel';
 
 /**
  * Step 3 of 6 — "Your route" (route first, option B — Gundeep, Nov 6 2026).
@@ -245,7 +245,7 @@ export default function StepRoute({ form, route, options = [], optionsKey = null
       {bases.map((b, i) => (
         <React.Fragment key={`${b.name}-${i}`}>
           {i > 0 && (() => {
-            const leg = times[legKey(bases[i - 1], b)];
+            const leg = usableLeg(b, times[legKey(bases[i - 1], b)]);
             return (
               <div style={s.transfer}>
                 <span>{MODE_ICON[b.transferIn?.mode] || '🧭'}</span>
