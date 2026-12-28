@@ -1,5 +1,6 @@
 import { plainText } from '../../utils/plainText';
 import { budgetRows, formatMoney, routeStops, toAmount } from '../../utils/tripPlan';
+import { useLegTimes, legKey, legText } from '../../api/googleTravel';
 
 const s = {
   card: { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 16, padding: '18px 18px', marginBottom: 16 },
@@ -24,6 +25,8 @@ const TIER = { budget: 'budget', mid: 'mid-range', upscale: 'upscale' };
 export default function TripOverview({ itinerary, currency, onPickDay, onUnlock }) {
   const locked = itinerary?.locked || null;
   const route = routeStops(itinerary);
+  // Real travel times between the stops (Google Maps, live); the saved estimate until they arrive.
+  const times = useLegTimes(route.length > 1 ? [route] : []);
   const rows = budgetRows(itinerary).filter(r => !(itinerary?.days || []).find(d => d.dayNumber === r.dayNumber)?.locked);
   const max = Math.max(1, ...rows.map(r => r.total));
   const daysTotal = rows.reduce((a, r) => a + r.total, 0);
@@ -35,12 +38,16 @@ export default function TripOverview({ itinerary, currency, onPickDay, onUnlock 
       {route.length > 0 && (
         <section style={s.card} aria-labelledby="wz-route">
           <h2 id="wz-route" style={s.heading}>Your route &amp; where to stay</h2>
-          {route.map(b => (
+          {route.map((b, i) => (
             <div key={`${b.name}-${b.from}`} style={s.base}>
               <span style={s.baseDays}>{b.from === b.to ? `Day ${b.from}` : `Days ${b.from}–${b.to}`}</span>
               <div style={{ minWidth: 0 }}>
                 <div style={s.baseName}>{b.name}</div>
-                {b.transferIn && <div style={s.baseSub}>Arrive by {b.transferIn.mode}{b.transferIn.hours ? ` (~${b.transferIn.hours} h)` : ''}</div>}
+                {i > 0 && legText(times[legKey(route[i - 1], b)]) ? (
+                  <div style={s.baseSub}>
+                    From {route[i - 1].name}: {legText(times[legKey(route[i - 1], b)])} <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)' }}>· Google Maps</span>
+                  </div>
+                ) : b.transferIn && <div style={s.baseSub}>Arrive by {b.transferIn.mode}{b.transferIn.hours ? ` (~${b.transferIn.hours} h)` : ''}</div>}
                 {b.stay && (
                   <div style={s.baseSub}>
                     Stay: {b.stay.type}{b.stay.priceTier ? ` · ${TIER[b.stay.priceTier] || b.stay.priceTier}` : ''}

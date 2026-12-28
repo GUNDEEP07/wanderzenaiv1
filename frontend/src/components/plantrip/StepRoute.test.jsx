@@ -161,3 +161,44 @@ test('the chosen route has a map that follows edits', () => {
   rerender(<StepRoute {...props} route={onChange.mock.calls[0][0]} onChange={onChange} />);
   expect(screen.getByTestId('route-map')).toHaveTextContent('Takayama > Kyoto > Kanazawa');
 });
+
+describe('Google travel times (Dec 28 2026)', () => {
+  const gt = require('../../api/googleTravel');
+  let spy;
+  afterEach(() => spy && spy.mockRestore());
+  const withTimes = (times) => { spy = jest.spyOn(gt, 'useLegTimes').mockReturnValue(times); };
+
+  test('route card: the longest leg with Google drive + transit times', () => {
+    const [kyoto, takayama, kanazawa] = route.bases;
+    withTimes({ [gt.legKey(kyoto, takayama)]: { driveMin: 200, transitMin: 190 }, [gt.legKey(takayama, kanazawa)]: { driveMin: 80, transitMin: 140 } });
+    render(<StepRoute {...props} route={null} options={options.slice(0, 1)} optionsKey={key} />);
+    expect(screen.getByText(/Longest transfer: Kyoto → Takayama/)).toBeInTheDocument();
+    expect(screen.getByText('3 h 20 by car · 3 h 10 by public transport')).toBeInTheDocument();
+    expect(screen.queryByText(/over your/)).toBeNull(); // 3 h 10 < 4.5 h
+  });
+
+  test('route card: a leg over the traveller limit warns, and the route can still be picked', () => {
+    const [kyoto, takayama, kanazawa] = route.bases;
+    withTimes({ [gt.legKey(kyoto, takayama)]: { driveMin: 200, transitMin: 190 }, [gt.legKey(takayama, kanazawa)]: { driveMin: 80, transitMin: 140 } });
+    const shortForm = { ...form, tripPrefs: { ...form.tripPrefs, transferComfort: 'short' } };
+    const onChoose = jest.fn();
+    render(<StepRoute {...props} form={shortForm} route={null} options={options.slice(0, 1)} optionsKey={routeKey(shortForm)} onChoose={onChoose} />);
+    expect(screen.getByText(/Kyoto → Takayama takes about 3 h 10 even the fastest way — over your 2.5 h limit/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('This looks good →'));
+    expect(onChoose).toHaveBeenCalled();
+  });
+
+  test('no Google answer yet: the route estimate stays', () => {
+    withTimes({});
+    render(<StepRoute {...props} route={null} options={options.slice(0, 1)} optionsKey={key} />);
+    expect(screen.getByText('Longest transfer: ~3.5 h')).toBeInTheDocument();
+  });
+
+  test('chosen route: each transfer shows Google times under the estimate', () => {
+    const [kyoto, takayama] = route.bases;
+    withTimes({ [gt.legKey(kyoto, takayama)]: { driveMin: 200, transitMin: null } });
+    render(<StepRoute {...props} route={route} options={[]} />);
+    expect(screen.getByText(/Train · ~3.5 h — via Nagoya/)).toBeInTheDocument();
+    expect(screen.getByText('3 h 20 by car')).toBeInTheDocument();
+  });
+});

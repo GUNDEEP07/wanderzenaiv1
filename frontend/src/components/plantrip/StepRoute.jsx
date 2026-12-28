@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DestinationSearch } from './DestinationSearch';
 import RouteMap from '../map/RouteMap';
+import { useLegTimes, longestLeg, legText, overLimit, limitText, legKey, formatMinutes, fastestMin } from '../../api/googleTravel';
 
 /**
  * Step 3 of 6 — "Your route" (route first, option B — Gundeep, Nov 6 2026).
@@ -50,6 +51,8 @@ const s = {
   errorBox: { background: 'rgba(255,107,107,0.08)', border: '1px solid rgba(255,107,107,0.3)', borderRadius: 12, padding: '1rem', color: '#ff9b9b', fontSize: '0.9rem', marginBottom: '1rem' },
   secondaryBtn: { padding: '0.6rem 1.1rem', borderRadius: 10, border: '1px solid rgba(0,212,170,0.35)', background: 'transparent', color: '#00d4aa', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.85rem', fontWeight: 600 },
   note: { color: 'rgba(255,255,255,0.55)', fontSize: '0.8rem', fontStyle: 'italic', marginTop: '1.25rem' },
+  google: { color: '#7fffe0', fontSize: '0.8rem' },
+  credit: { color: 'rgba(255,255,255,0.45)', fontSize: '0.7rem' },
 };
 
 /** Day ranges for each base, e.g. ["Days 1–4", "Days 5–7", "Day 8"]. */
@@ -76,7 +79,13 @@ const transferText = (t) => (t
   ? `${t.mode[0].toUpperCase()}${t.mode.slice(1)}${t.hours ? ` · ~${t.hours} h` : ''}${t.note ? ` — ${t.note}` : ''}`
   : 'Getting here: we\'ll suggest the best way in your itinerary');
 
-function OptionCard({ option, onChoose, focused, onFocusCard }) {
+/** "Hoi An → Hue takes about 3 h 50 even the fastest way — over your 2.5 h limit." */
+const overLimitText = (from, to, leg, comfort) =>
+  `${from.name} → ${to.name} takes about ${formatMinutes(fastestMin(leg))} even the fastest way — over your ${limitText(comfort)} limit between stops.`;
+
+function OptionCard({ option, onChoose, focused, onFocusCard, times = {}, comfort = 'medium' }) {
+  // Real times from Google Maps when they've arrived; the route's own estimate until then.
+  const g = longestLeg(option.bases, times);
   return (
     // Hover, focus or tap shows this route on the map above.
     <div
@@ -102,7 +111,14 @@ function OptionCard({ option, onChoose, focused, onFocusCard }) {
         ))}
       </div>
       {option.summary && <div style={s.meta}>{option.summary}</div>}
-      <div style={{ ...s.meta, marginTop: 4 }}>Longest transfer: {hours(option.longestTransferHours)}</div>
+      {g ? (
+        <div style={{ ...s.meta, marginTop: 4 }}>
+          Longest transfer: {g.from.name} → {g.to.name}, <span style={s.google}>{legText(g.leg)}</span> <span style={s.credit}>· Google Maps</span>
+        </div>
+      ) : (
+        <div style={{ ...s.meta, marginTop: 4 }}>Longest transfer: {hours(option.longestTransferHours)}</div>
+      )}
+      {g && overLimit(g.leg, comfort) && <div style={s.caution}>⚠︎ {overLimitText(g.from, g.to, g.leg, comfort)} You can still pick it.</div>}
       {option.inSeason === true && <div style={{ ...s.meta, marginTop: 4, color: '#7fffe0' }}>✓ Good season for your dates{option.bestMonthsLabel ? ` (best ${option.bestMonthsLabel})` : ''}</div>}
       {option.inSeason == null && option.bestMonthsLabel && <div style={{ ...s.meta, marginTop: 4 }}>Best time: {option.bestMonthsLabel}</div>}
       {option.caution && <div style={s.caution}>⚠︎ {option.caution}</div>}
@@ -124,6 +140,9 @@ export default function StepRoute({ form, route, options = [], optionsKey = null
   const [focus, setFocus] = useState(0); // which suggested route the map shows
   const focusIndex = focus < shown.length ? focus : 0;
   const focusedOption = shown[focusIndex] || null;
+  const comfort = form.tripPrefs?.transferComfort || 'medium';
+  // Google travel times for what's on screen: the route cards, or the chosen route.
+  const times = useLegTimes(chosen && !browsing ? [bases] : shown.map((o) => o.bases));
 
   // Suggest routes on arrival, and again when the trip or the travellers changed.
   useEffect(() => {
@@ -196,6 +215,8 @@ export default function StepRoute({ form, route, options = [], optionsKey = null
             focused={shown.length > 1 && i === focusIndex}
             onFocusCard={() => setFocus(i)}
             onChoose={(opt) => { setBrowsing(false); onChoose(opt); }}
+            times={times}
+            comfort={comfort}
           />
         ))}
         {shown.length > 0 && (
@@ -223,12 +244,19 @@ export default function StepRoute({ form, route, options = [], optionsKey = null
 
       {bases.map((b, i) => (
         <React.Fragment key={`${b.name}-${i}`}>
-          {i > 0 && (
-            <div style={s.transfer}>
-              <span>{MODE_ICON[b.transferIn?.mode] || '🧭'}</span>
-              <span>{transferText(b.transferIn)}</span>
-            </div>
-          )}
+          {i > 0 && (() => {
+            const leg = times[legKey(bases[i - 1], b)];
+            return (
+              <div style={s.transfer}>
+                <span>{MODE_ICON[b.transferIn?.mode] || '🧭'}</span>
+                <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <span>{transferText(b.transferIn)}</span>
+                  {leg && legText(leg) && <span style={s.google}>{legText(leg)} <span style={s.credit}>· Google Maps</span></span>}
+                  {leg && overLimit(leg, comfort) && <span style={{ ...s.caution, marginTop: 0 }}>⚠︎ {overLimitText(bases[i - 1], b, leg, comfort)}</span>}
+                </span>
+              </div>
+            );
+          })()}
           <div style={s.card}>
             <div style={s.cardTop}>
               <div style={s.num}>{i + 1}</div>

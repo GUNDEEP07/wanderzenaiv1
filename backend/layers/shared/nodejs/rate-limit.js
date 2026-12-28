@@ -45,6 +45,9 @@ const DEFAULT_LIMITS = Object.freeze({
   placeIdeas:   [{ limit: 40, windowSeconds: 3600 }, { limit: 150, windowSeconds: 86400 }],
   placePhotos:  [{ limit: 300, windowSeconds: 3600 }, { limit: 1000, windowSeconds: 86400 }],
   placeDetails: [{ limit: 120, windowSeconds: 3600 }, { limit: 400, windowSeconds: 86400 }],
+  // Google Routes (planner route cards + trip page) and Weather (trip page, owner only). Dec 28 2026.
+  routeTimes:   [{ limit: 30, windowSeconds: 3600 }, { limit: 120, windowSeconds: 86400 }],
+  tripWeather:  [{ limit: 60, windowSeconds: 3600 }, { limit: 300, windowSeconds: 86400 }],
   // Public, YouTube-backed (cached; the API allows ~100 uncached searches a day)
   videos:       [{ limit: 60, windowSeconds: 3600 }],
 });

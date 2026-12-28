@@ -127,6 +127,6 @@ export function routeStops(itinerary) {
     const from = day;
     day += b.days || 0;
     const stay = (itinerary.stays || []).find(s => String(s.base || '').toLowerCase() === String(b.name || '').toLowerCase()) || null;
-    return { name: b.name, country: b.country, from, to: day - 1, stay, transferIn: b.transferIn || null };
+    return { name: b.name, region: b.region, country: b.country, lat: b.lat, lng: b.lng, from, to: day - 1, stay, transferIn: b.transferIn || null };
   });
 }

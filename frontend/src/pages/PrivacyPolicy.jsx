@@ -48,7 +48,7 @@ export default function PrivacyPolicy() {
           <li style={s.li}><strong>AWS:</strong> Hosting, storage, and email delivery</li>
           <li style={s.li}><strong>Stripe:</strong> Payment processing</li>
           <li style={s.li}><strong>Firebase (Google):</strong> Authentication</li>
-          <li style={s.li}><strong>Google Maps Platform (Places API):</strong> place suggestions, ratings, opening hours and photos. Place names you search for and your device's IP address are sent to Google when these load. Google's use of this data is covered by the <a href="https://policies.google.com/privacy" style={{ color: '#00d4aa' }} target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>.</li>
+          <li style={s.li}><strong>Google Maps Platform (Places, Routes and Weather APIs):</strong> place suggestions, ratings, opening hours, photos, travel times between your stops and your trip's weather forecast. Place names you search for and your device's IP address are sent to Google when photos load; for travel times and forecasts our servers send Google only the towns on your route (names or map coordinates), never your name, email or dates. Google's use of this data is covered by the <a href="https://policies.google.com/privacy" style={{ color: '#00d4aa' }} target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>.</li>
           <li style={s.li}><strong>Google Analytics:</strong> anonymous usage statistics (pages visited, planner steps completed) to improve the service</li>
           <li style={s.li}><strong>Google Fonts:</strong> the site's typefaces are loaded from Google, which receives your IP address</li>
           <li style={s.li}><strong>Foursquare:</strong> Venue recommendations</li>
