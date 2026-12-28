@@ -1,6 +1,6 @@
 import { plainText } from '../../utils/plainText';
 import { budgetRows, formatMoney, routeStops, toAmount } from '../../utils/tripPlan';
-import { useLegTimes, legKey, legText } from '../../api/googleTravel';
+import { useLegTimes, legKey, legText, usableLeg } from '../../api/googleTravel';
 
 const s = {
   card: { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 16, padding: '18px 18px', marginBottom: 16 },
@@ -43,9 +43,9 @@ export default function TripOverview({ itinerary, currency, onPickDay, onUnlock 
               <span style={s.baseDays}>{b.from === b.to ? `Day ${b.from}` : `Days ${b.from}–${b.to}`}</span>
               <div style={{ minWidth: 0 }}>
                 <div style={s.baseName}>{b.name}</div>
-                {i > 0 && legText(times[legKey(route[i - 1], b)]) ? (
+                {i > 0 && legText(usableLeg(b, times[legKey(route[i - 1], b)])) ? (
                   <div style={s.baseSub}>
-                    From {route[i - 1].name}: {legText(times[legKey(route[i - 1], b)])} <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)' }}>· Google Maps</span>
+                    From {route[i - 1].name}: {legText(usableLeg(b, times[legKey(route[i - 1], b)]))} <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)' }}>· Google Maps</span>
                   </div>
                 ) : b.transferIn && <div style={s.baseSub}>Arrive by {b.transferIn.mode}{b.transferIn.hours ? ` (~${b.transferIn.hours} h)` : ''}</div>}
                 {b.stay && (

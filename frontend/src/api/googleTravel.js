@@ -38,6 +38,25 @@ export function formatMinutes(min) {
   return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
 }
 
+/** Legs Google can't route: flights, and stops reached by boat or ferry. */
+const NO_GOOGLE_RE = /flight|plane|fly|boat|ferry|cruise|ship/i;
+
+/**
+ * Google's time for a leg, or null when the route's own estimate is the better guide (same rule
+ * as the backend's usableLeg): never for flight/boat legs, and not when Google's fastest time is
+ * more than twice the estimate (Dec 28 2026: Hanoi → Hoi An "11 h 39 by car" is really a flight).
+ */
+export function usableLeg(toBase, leg) {
+  if (!leg) return null;
+  const t = toBase?.transferIn;
+  if (t && NO_GOOGLE_RE.test(`${t.mode || ''} ${t.note || ''}`)) return null;
+  const fast = fastestMin(leg);
+  if (fast === null) return null;
+  const est = Number(t?.hours);
+  if (est > 0 && fast > est * 60 * 2) return null;
+  return leg;
+}
+
 /** The faster of drive and transit, or null. */
 export function fastestMin(leg) {
   const opts = [leg?.driveMin, leg?.transitMin].filter((m) => typeof m === 'number');
@@ -66,13 +85,14 @@ export function overLimit(leg, comfort = 'medium') {
 }
 
 /**
- * The longest leg of a route by its fastest Google time, with its towns:
- * { leg, from, to } or null when Google has no time for some leg yet.
+ * The longest leg of a route by its fastest Google time, with its towns: { leg, from, to }, or null
+ * when some leg has no usable Google time (not answered yet, a flight/ferry, or implausible) — then
+ * the route's own estimate is shown instead.
  */
 export function longestLeg(bases, times) {
   let best = null;
   for (const [a, b] of legsOf(bases)) {
-    const leg = times[legKey(a, b)];
+    const leg = usableLeg(b, times[legKey(a, b)]);
     if (!leg) return null;
     const min = fastestMin(leg);
     if (min === null) continue;

@@ -129,3 +129,18 @@ test('weather: companion prompt lines', () => {
   assert.match(t, /Day 2 \(2027-02-16, Hoi An\): Rain showers, 20–24 °C, 80% chance of rain/);
   assert.equal(weather.formatForecastForPrompt([]), '');
 });
+
+test('routes: Google times are not used for flights, ferries or implausible answers (live, Dec 28)', () => {
+  const ok = { driveMin: 167, transitMin: 246 };
+  assert.equal(routes.usableLeg({ transferIn: { mode: 'car', hours: 3.5 } }, ok), ok); // Hoi An → Hue
+  assert.equal(routes.usableLeg({ transferIn: { mode: 'flight', hours: 2.5 } }, { driveMin: 699, transitMin: 885 }), null); // Hanoi → Hoi An
+  assert.equal(routes.usableLeg({ transferIn: { mode: 'car', hours: 3, note: 'Car + short ferry' } }, { driveMin: null, transitMin: 409 }), null); // Lan Ha Bay
+  assert.equal(routes.usableLeg({ transferIn: { mode: 'train', hours: 2 } }, { driveMin: 300, transitMin: null }), null); // > 2× the estimate
+  assert.equal(routes.usableLeg({ transferIn: null }, ok), ok); // no estimate to compare with
+  assert.equal(routes.usableLeg({ transferIn: { mode: 'car', hours: 3 } }, { driveMin: null, transitMin: null }), null);
+  const text = routes.formatLegsForPrompt(
+    [{ name: 'Hanoi' }, { name: 'Hoi An', transferIn: { mode: 'flight', hours: 2.5 } }, { name: 'Hue', transferIn: { mode: 'car', hours: 3.5 } }],
+    [{ driveMin: 699, transitMin: 885 }, ok]);
+  assert.doesNotMatch(text, /Hanoi → Hoi An/);
+  assert.match(text, /Hoi An → Hue: 2 h 47 by car/);
+});
