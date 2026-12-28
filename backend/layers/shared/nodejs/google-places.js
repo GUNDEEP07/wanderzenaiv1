@@ -312,6 +312,72 @@ async function details(placeIds, { fetchImpl = fetch } = {}) {
   return out;
 }
 
+// Destination search box (Dec 28 2026): Autocomplete (New) + Place Details (New) Essentials fields.
+// The legacy maps/api/place/autocomplete endpoint stopped answering for the new server key.
+const SUGGEST_FIELDS = [
+  'suggestions.placePrediction.placeId', 'suggestions.placePrediction.text',
+  'suggestions.placePrediction.structuredFormat',
+].join(',');
+const SUGGEST_DETAIL_FIELDS = 'id,location,formattedAddress';
+
+/**
+ * Up to `limit` places for a search-box query, each with coordinates:
+ * [{ placeId, name, country, description, lat, lng }]. Live only: never store anything but placeId.
+ * Throws on HTTP/network errors of the autocomplete call; one detail failing drops only that place.
+ */
+async function autocomplete(input, { limit = 5, sessionToken = null, fetchImpl = fetch } = {}) {
+  const key = apiKey();
+  if (!key) throw new Error('GOOGLE_PLACES_API_KEY not set');
+  const text = String(input || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 100);
+  if (text.length < 2) return [];
+  const body = { input: text };
+  if (sessionToken) body.sessionToken = sessionToken;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  let predictions;
+  try {
+    const res = await fetchImpl(`${BASE}/places:autocomplete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': SUGGEST_FIELDS },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const t = await res.text().catch(() => '');
+      throw new Error(`Google Autocomplete ${res.status}: ${t.slice(0, 160)}`);
+    }
+    const data = await res.json();
+    predictions = (data.suggestions || []).map((s) => s.placePrediction)
+      .filter((p) => p && PLACE_ID_RE.test(String(p.placeId || ''))).slice(0, Math.max(1, Math.min(5, limit)));
+  } finally {
+    clearTimeout(timer);
+  }
+  const out = await Promise.all(predictions.map(async (p) => {
+    const c = new AbortController();
+    const t = setTimeout(() => c.abort(), TIMEOUT_MS);
+    try {
+      const q = sessionToken ? `?sessionToken=${encodeURIComponent(sessionToken)}` : '';
+      const res = await fetchImpl(`${BASE}/places/${p.placeId}${q}`, {
+        headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': SUGGEST_DETAIL_FIELDS }, signal: c.signal,
+      });
+      if (!res.ok) return null;
+      const d = await res.json();
+      const lat = Number(d.location?.latitude);
+      const lng = Number(d.location?.longitude);
+      const name = p.structuredFormat?.mainText?.text || String(p.text?.text || '').split(',')[0].trim();
+      if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      const secondary = p.structuredFormat?.secondaryText?.text || '';
+      const country = (secondary.split(',').pop() || '').trim() || name;
+      return { placeId: p.placeId, name, country, description: d.formattedAddress || p.text?.text || name, lat, lng };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(t);
+    }
+  }));
+  return out.filter(Boolean);
+}
+
 /** Google Maps link for a place we keep only the ID of (the documented URL scheme). */
 function mapsUrlFor(name, placeId) {
   const q = encodeURIComponent(String(name || 'place').slice(0, 120));
@@ -321,7 +387,7 @@ function mapsUrlFor(name, placeId) {
 }
 
 module.exports = {
-  enabled, searchText, checkPlace, ideasNear, photoUri, mapsUrlFor, details, KM, nameVariants,
+  enabled, searchText, autocomplete, checkPlace, ideasNear, photoUri, mapsUrlFor, details, KM, nameVariants,
   passesBar, barReason, isFreeSight, sameName, normalize, nearDuplicate,
   PLACE_ID_RE, PHOTO_NAME_RE, MIN_RATING, MIN_REVIEWS, CHECK_FIELDS, IDEA_FIELDS,
 };

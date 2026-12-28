@@ -12,6 +12,7 @@ const { LIVE_COUNTRIES } = require('/opt/nodejs/curated-routes');
 const { ensureUnlockColumn, isLocked } = require('/opt/nodejs/trip-access');
 const { pickCompanionTrip, tripBrief } = require('/opt/nodejs/trip-context');
 const googlePlaces = require('/opt/nodejs/google-places');
+const { countMetric } = require('/opt/nodejs/metrics');
 const googleRoutes = require('/opt/nodejs/google-routes');
 const googleWeather = require('/opt/nodejs/google-weather');
 const { searchPhoto, normaliseQuery } = require('./photos');
@@ -27,8 +28,6 @@ const fastBody = (textTokens, rest) => withEffort({
 const FOURSQUARE_API_KEY = process.env.FOURSQUARE_API_KEY;
 const FOURSQUARE_BASE = 'https://places-api.foursquare.com';
 const FOURSQUARE_API_VERSION = '2025-06-17';
-const GOOGLE_PLACES_API_KEY = process.env.GOOGLE_PLACES_API_KEY;
-const GOOGLE_PLACES_BASE = 'https://maps.googleapis.com/maps/api/place';
 const CLAUDE_API_KEY = process.env.CLAUDE_API_KEY;
 const anthropic = CLAUDE_API_KEY ? new Anthropic({ apiKey: CLAUDE_API_KEY }) : null;
 const aiVenueCache = new Map();
@@ -330,149 +329,52 @@ async function handleVideoSearch(event) {
   }
 }
 
-async function handleAutocomplete(event) {
-  const query = event.queryStringParameters?.query || '';
-  const location = event.queryStringParameters?.location || '';
-  const radius = event.queryStringParameters?.radius || '';
+// Search-box results, per container for 10 min (Google's terms allow no stored copy, so no DB cache).
+const AUTOCOMPLETE_TTL_MS = 10 * 60 * 1000;
+const autocompleteMemo = new Map();
 
-  if (!query || query.trim().length < 2) {
+async function handleAutocomplete(event) {
+  const query = String(event.queryStringParameters?.query || '').trim().slice(0, 100);
+
+  if (query.length < 2) {
+    return ok({ suggestions: [] }, event);
+  }
+
+  const lowerQuery = query.toLowerCase();
+  const hit = autocompleteMemo.get(lowerQuery);
+  if (hit && Date.now() - hit.at < AUTOCOMPLETE_TTL_MS) {
+    return ok({ suggestions: hit.suggestions }, event);
+  }
+
+  // Our own short list first (no Google call for the common destinations).
+  const nameMatches = FALLBACK_DESTINATIONS.filter(dest => dest.name.toLowerCase().includes(lowerQuery));
+  const countryMatches = query.length >= 3
+    ? FALLBACK_DESTINATIONS.filter(dest => !nameMatches.includes(dest) && dest.country.toLowerCase().includes(lowerQuery))
+    : [];
+  const fallbackMatches = [...nameMatches, ...countryMatches];
+  if (fallbackMatches.length > 0) {
+    return ok({ suggestions: fallbackMatches }, event);
+  }
+
+  if (!googlePlaces.enabled()) {
+    log.warn('Autocomplete: Google key not set');
     return ok({ suggestions: [] }, event);
   }
 
   try {
-    log.info('Autocomplete request', { query, location, radius });
-
-    // Check cache first
-    try {
-      const cacheResult = await getDB().query(
-        'SELECT suggestions FROM autocomplete_cache WHERE query = $1',
-        [query.toLowerCase()]
-      );
-
-      if (cacheResult.rows.length > 0) {
-        log.info('Autocomplete success (from cache)', { query });
-        return ok({ suggestions: cacheResult.rows[0].suggestions }, event);
-      }
-    } catch (cacheErr) {
-      log.warn('Cache lookup failed', { error: cacheErr.message });
-    }
-
-    // Check fallback destinations by query
-    const lowerQuery = query.toLowerCase();
-    const nameMatches = FALLBACK_DESTINATIONS.filter(dest =>
-      dest.name.toLowerCase().includes(lowerQuery)
-    );
-
-    const countryMatches = query.length >= 3
-      ? FALLBACK_DESTINATIONS.filter(dest =>
-          !nameMatches.includes(dest) &&
-          dest.country.toLowerCase().includes(lowerQuery)
-        )
-      : [];
-
-    const fallbackMatches = [...nameMatches, ...countryMatches];
-
-    // If we found matches in fallback destinations, return those first
-    if (fallbackMatches.length > 0) {
-      log.info('Autocomplete success (from fallback)', { count: fallbackMatches.length });
-      return ok({ suggestions: fallbackMatches }, event);
-    }
-
-    // Otherwise, try Google Places Autocomplete API
-    const params = {
-      input: query,
-      key: GOOGLE_PLACES_API_KEY,
-    };
-
-    if (location) {
-      params.location = location;
-      if (radius) params.radius = radius;
-    }
-
-    const res = await axios.get(`${GOOGLE_PLACES_BASE}/autocomplete/json`, {
-      params,
-      timeout: 5000,
-    });
-
-    if (!res.data.predictions || res.data.predictions.length === 0) {
-      log.info('Autocomplete no results from Google Places', {
-        status: res.status,
-        statusText: res.statusText,
-        data: res.data,
-      });
-      return ok({ suggestions: [] }, event);
-    }
-
-    const suggestions = await Promise.all(
-      res.data.predictions.slice(0, 5).map(async (prediction) => {
-        try {
-          const detailsRes = await axios.get(`${GOOGLE_PLACES_BASE}/details/json`, {
-            params: {
-              place_id: prediction.place_id,
-              key: GOOGLE_PLACES_API_KEY,
-              fields: 'geometry,formatted_address',
-            },
-            timeout: 5000,
-          });
-
-          const location = detailsRes.data.result?.geometry?.location;
-          const formatted = detailsRes.data.result?.formatted_address || prediction.description;
-
-          let name = prediction.main_text || prediction.description?.split(',')[0];
-          if (!name && prediction.structured_formatting) {
-            name = prediction.structured_formatting.main_text;
-          }
-
-          if (!name) return null;
-
-          let country = 'Unknown';
-          if (prediction.terms?.length > 0) {
-            country = prediction.terms[prediction.terms.length - 1]?.value || 'Unknown';
-          } else if (prediction.structured_formatting?.secondary_text) {
-            country = prediction.structured_formatting.secondary_text;
-          }
-
-          return {
-            fsq_id: prediction.place_id,
-            name: name,
-            country: country,
-            lat: location?.lat || null,
-            lng: location?.lng || null,
-            description: formatted,
-          };
-        } catch (detailErr) {
-          log.warn('Failed to get place details', { place_id: prediction.place_id, error: detailErr.message });
-          return null;
-        }
-      })
-    );
-
-    const validSuggestions = suggestions.filter(s => s !== null);
-
-    // Cache the results
-    if (validSuggestions.length > 0) {
-      try {
-        await getDB().query(
-          'INSERT INTO autocomplete_cache (query, suggestions) VALUES ($1, $2) ON CONFLICT (query) DO UPDATE SET suggestions = $2',
-          [query.toLowerCase(), JSON.stringify(validSuggestions)]
-        );
-      } catch (cacheInsertErr) {
-        log.warn('Failed to cache results', { error: cacheInsertErr.message });
-      }
-    }
-
-    log.info('Autocomplete success (from Google Places)', { count: validSuggestions.length });
-    return ok({ suggestions: validSuggestions }, event);
+    const places = await googlePlaces.autocomplete(query, { limit: 5 });
+    // fsq_id is the field name the frontend has always used for the place's id.
+    const suggestions = places.map(p => ({
+      fsq_id: p.placeId, name: p.name, country: p.country, lat: p.lat, lng: p.lng, description: p.description,
+    }));
+    if (autocompleteMemo.size > 500) autocompleteMemo.clear();
+    autocompleteMemo.set(lowerQuery, { at: Date.now(), suggestions });
+    log.info('Autocomplete success (Google)', { count: suggestions.length });
+    return ok({ suggestions }, event);
   } catch (err) {
-    log.error('Autocomplete failed', {
-      error: err.message,
-      status: err.response?.status,
-      statusText: err.response?.statusText,
-      data: err.response?.data,
-      code: err.code,
-      query,
-    });
-    return ok({ suggestions: FALLBACK_DESTINATIONS }, event);
+    log.error('Autocomplete failed', { error: err.message });
+    countMetric('AutocompleteFailed');
+    return ok({ suggestions: [] }, event);
   }
 }
 
