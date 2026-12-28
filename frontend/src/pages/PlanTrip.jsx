@@ -128,25 +128,21 @@ export default function PlanTrip() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [entitlement, setEntitlement] = useState(null);
-  const [personalRecs, setPersonalRecs] = useState([]);
   // Route request state (the chosen route is on form.route because it is submitted).
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState('');
   const [routeOptions, setRouteOptions] = useState({ key: null, list: [] });
 
-  // ── Signed in: home city, language, travel history ──
+  // ── Signed in: home city and language ──
   useEffect(() => {
     if (!currentUser) return;
     (async () => {
       try {
         const token = await getIdToken();
         const headers = { Authorization: `Bearer ${token}` };
-        const [profileRes, recsRes] = await Promise.allSettled([
-          fetch(`${import.meta.env.VITE_API_URL}/profile`, { headers }),
-          fetch(`${import.meta.env.VITE_API_URL}/recommendations/personalised`, { headers }),
-        ]);
-        if (profileRes.status === 'fulfilled' && profileRes.value.ok) {
-          const d = await profileRes.value.json();
+        const profileRes = await fetch(`${import.meta.env.VITE_API_URL}/profile`, { headers });
+        if (profileRes.ok) {
+          const d = await profileRes.json();
           const p = d.profile;
           if (p) {
             setForm(f => ({
@@ -157,10 +153,6 @@ export default function PlanTrip() {
               language: f.language && f.language !== 'English' ? f.language : (p.language || f.language),
             }));
           }
-        }
-        if (recsRes.status === 'fulfilled' && recsRes.value.ok) {
-          const d = await recsRes.value.json();
-          if (Array.isArray(d.recommendations)) setPersonalRecs(d.recommendations);
         }
       } catch { /* optional */ }
     })();
@@ -370,7 +362,7 @@ export default function PlanTrip() {
       <>
         <PriceNote pricing={pricing} />
         <StepBasics form={form} errors={errors} set={set} setDays={setDays} setStartDate={setStartDate} setEndDate={setEndDate}
-          setCurrency={setCurrency} onDestination={onDestination} personalRecs={personalRecs} />
+          setCurrency={setCurrency} onDestination={onDestination} />
       </>
     );
   } else if (step === STEP_ROUTE) {

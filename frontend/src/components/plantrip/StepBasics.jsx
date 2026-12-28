@@ -52,7 +52,7 @@ const Stepper = ({ label, value, onMinus, onPlus, minusLabel, plusLabel }) => (
   </div>
 );
 
-export default function StepBasics({ form, errors = {}, set, setDays, setStartDate, setEndDate, setCurrency, onDestination, personalRecs = [] }) {
+export default function StepBasics({ form, errors = {}, set, setDays, setStartDate, setEndDate, setCurrency, onDestination }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const interests = (form.interests || '').split(',').map(x => x.trim()).filter(Boolean);
   const toggleInterest = (name) => {
@@ -72,18 +72,6 @@ export default function StepBasics({ form, errors = {}, set, setDays, setStartDa
         <h2 id="wz-where" style={s.h2}>Where to?</h2>
         <CountryChips hint={false} selectedName={form.destinations[0]?.isCountry ? form.destinations[0].name : null} onPick={(d) => onDestination(d)} />
         <DestinationSearch key={form.destinations[0]?.name || 'none'} label="Or search any country or town" onSelect={onDestination} disabled={false} allowMultiple={false} initialSelected={form.destinations} />
-        {personalRecs.length > 0 && (
-          <div>
-            <div style={{ ...s.hint, marginBottom: 6 }}>Based on your travels</div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {personalRecs.slice(0, 5).map((rec) => {
-                const city = rec.destination.split(',')[0].trim();
-                const country = rec.country || rec.destination.split(',')[1]?.trim() || '';
-                return <button type="button" key={rec.destination} style={s.chip(false)} onClick={() => onDestination({ name: city, country, lat: null, lng: null })}>{city}</button>;
-              })}
-            </div>
-          </div>
-        )}
         {errors.destination && <div role="alert" style={s.error}>{errors.destination}</div>}
       </section>
 
