@@ -152,6 +152,7 @@ test('autocomplete: Autocomplete (New) + Essentials details, field masks, countr
       assert.equal(opts.method, 'POST');
       assert.match(opts.headers['X-Goog-FieldMask'], /suggestions\.placePrediction\.placeId/);
       assert.equal(JSON.parse(opts.body).input, 'Takayama');
+      assert.deepEqual(JSON.parse(opts.body).includedPrimaryTypes, ['locality', 'postal_town', 'administrative_area_level_3', 'administrative_area_level_1', 'country']);
       return { ok: true, json: async () => ({ suggestions: [
         { placePrediction: { placeId: 'ChIJTakayama00000', text: { text: 'Takayama, Gifu, Japan' }, structuredFormat: { mainText: { text: 'Takayama' }, secondaryText: { text: 'Gifu, Japan' } } } },
         { placePrediction: { placeId: 'ChIJBroken0000000', text: { text: 'Broken' } } },
@@ -182,4 +183,19 @@ test('autocomplete: a country has no secondary text, so it is its own country', 
   const [laos] = await gp.autocomplete('Laos', { fetchImpl: f });
   assert.equal(laos.country, 'Laos');
   assert.equal(laos.description, 'Laos');
+});
+
+test('autocomplete: drops businesses and repeated names, keeps towns and countries', async () => {
+  const pred = (id, text, types) => ({ placePrediction: { placeId: `ChIJ${id}000000000000`, text: { text }, structuredFormat: { mainText: { text: text.split(',')[0] }, secondaryText: { text: text.split(',').slice(1).join(',').trim() } }, types } });
+  const f = async (url) => url.endsWith(':autocomplete')
+    ? { ok: true, json: async () => ({ suggestions: [
+      pred('Town', 'Takayama, Gifu, Japan', ['locality', 'political']),
+      pred('Twin', 'Takayama, Gifu, Japan', ['locality', 'political']),
+      pred('Food', 'Takayama Ramen, Gifu, Japan', ['restaurant', 'food']),
+      pred('Hosp', 'Takayama Red Cross Hospital, Gifu, Japan', ['hospital']),
+      pred('Ctry', 'Japan', ['country', 'political']),
+    ] }) }
+    : { ok: true, json: async () => ({ location: { latitude: 36.1, longitude: 137.2 } }) };
+  const out = await gp.autocomplete('Takayama', { fetchImpl: f });
+  assert.deepEqual(out.map((p) => p.name), ['Takayama', 'Japan']);
 });
