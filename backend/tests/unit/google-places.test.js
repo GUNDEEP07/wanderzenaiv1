@@ -143,3 +143,43 @@ test('nearDuplicate: one big site under two names, even 700 m apart (live Hue, D
   // The town's own name never makes two places the same.
   assert.equal(gp.nearDuplicate(p('Hue Night Walking Street', 16.4670, 107.5940), p('Hue Royal Tombs Tour', 16.4400, 107.5700), 'Hue'), false);
 });
+
+test('autocomplete: Autocomplete (New) + Essentials details, field masks, country from secondary text', async () => {
+  const calls = [];
+  const f = async (url, opts = {}) => {
+    calls.push({ url, opts });
+    if (url.endsWith('/places:autocomplete')) {
+      assert.equal(opts.method, 'POST');
+      assert.match(opts.headers['X-Goog-FieldMask'], /suggestions\.placePrediction\.placeId/);
+      assert.equal(JSON.parse(opts.body).input, 'Takayama');
+      return { ok: true, json: async () => ({ suggestions: [
+        { placePrediction: { placeId: 'ChIJTakayama00000', text: { text: 'Takayama, Gifu, Japan' }, structuredFormat: { mainText: { text: 'Takayama' }, secondaryText: { text: 'Gifu, Japan' } } } },
+        { placePrediction: { placeId: 'ChIJBroken0000000', text: { text: 'Broken' } } },
+        { queryPrediction: { text: { text: 'takayama ramen' } } },
+        { placePrediction: { placeId: 'bad id!', text: { text: 'Nope' } } },
+      ] }) };
+    }
+    assert.equal(opts.headers['X-Goog-FieldMask'], 'id,location,formattedAddress');
+    if (url.includes('ChIJBroken')) return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: true, json: async () => ({ id: 'ChIJTakayama00000', location: { latitude: 36.146, longitude: 137.252 }, formattedAddress: 'Takayama, Gifu, Japan' }) };
+  };
+  const out = await gp.autocomplete('Takayama', { fetchImpl: f });
+  assert.deepEqual(out, [{ placeId: 'ChIJTakayama00000', name: 'Takayama', country: 'Japan', description: 'Takayama, Gifu, Japan', lat: 36.146, lng: 137.252 }]);
+  assert.equal(calls.length, 3); // autocomplete + 2 valid place IDs
+});
+
+test('autocomplete: short input makes no call; a Google error throws', async () => {
+  let n = 0;
+  assert.deepEqual(await gp.autocomplete(' a ', { fetchImpl: async () => { n++; } }), []);
+  assert.equal(n, 0);
+  await assert.rejects(gp.autocomplete('Ubud', { fetchImpl: async () => ({ ok: false, status: 403, text: async () => 'denied' }) }), /403/);
+});
+
+test('autocomplete: a country has no secondary text, so it is its own country', async () => {
+  const f = async (url) => url.endsWith(':autocomplete')
+    ? { ok: true, json: async () => ({ suggestions: [{ placePrediction: { placeId: 'ChIJLaos000000000', text: { text: 'Laos' }, structuredFormat: { mainText: { text: 'Laos' } } } }] }) }
+    : { ok: true, json: async () => ({ location: { latitude: 19.8, longitude: 102.4 } }) };
+  const [laos] = await gp.autocomplete('Laos', { fetchImpl: f });
+  assert.equal(laos.country, 'Laos');
+  assert.equal(laos.description, 'Laos');
+});

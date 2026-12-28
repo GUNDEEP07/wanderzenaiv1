@@ -248,7 +248,9 @@ AI-powered slow-travel itinerary SaaS. Live at wanderzenai.com. Solo-maintained.
 - **Amadeus POI**: ✗ Discontinued for independent devs (removed from architecture).
 - **OpenTripMap**: ✗ Verification undeliverable.
 - **Google Places API (New)**: ✓ Active (Nov 22 2026) via `layers/shared/nodejs/google-places.js` — see "Google Places"
-  above. The destination search box still uses the legacy Places Autocomplete with the same key.
+  above. The destination search box (GET /recommendations/autocomplete) uses Autocomplete (New) + Place Details Essentials
+  via `googlePlaces.autocomplete()` since Dec 28 2026 (the legacy endpoint returned nothing for the new key); results
+  are memoised per container for 10 min, never written to `autocomplete_cache` (Google terms).
 
 Before recommending any new integration, confirm current docs + access.
 
