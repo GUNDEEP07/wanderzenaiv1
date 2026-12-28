@@ -380,7 +380,7 @@ async function handleAutocomplete(event) {
     const places = await googlePlaces.autocomplete(query, { limit: 5 });
     // fsq_id is the field name the frontend has always used for the place's id.
     const suggestions = places.map(p => ({
-      fsq_id: p.placeId, name: p.name, country: p.country, lat: p.lat, lng: p.lng, description: p.description,
+      fsq_id: p.placeId, name: p.name, country: p.country, area: p.area, lat: p.lat, lng: p.lng, description: p.description,
     }));
     if (autocompleteMemo.size > 500) autocompleteMemo.clear();
     autocompleteMemo.set(lowerQuery, { at: Date.now(), suggestions });

@@ -325,7 +325,7 @@ const SUGGEST_DETAIL_FIELDS = 'id,location,formattedAddress';
 
 /**
  * Up to `limit` places for a search-box query, each with coordinates:
- * [{ placeId, name, country, description, lat, lng }]. Live only: never store anything but placeId.
+ * [{ placeId, name, country, area, description, lat, lng }]. Live only: never store anything but placeId.
  * Throws on HTTP/network errors of the autocomplete call; one detail failing drops only that place.
  */
 async function autocomplete(input, { limit = 5, sessionToken = null, fetchImpl = fetch } = {}) {
@@ -381,7 +381,8 @@ async function autocomplete(input, { limit = 5, sessionToken = null, fetchImpl =
       if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
       const secondary = p.structuredFormat?.secondaryText?.text || '';
       const country = (secondary.split(',').pop() || '').trim() || name;
-      return { placeId: p.placeId, name, country, description: d.formattedAddress || p.text?.text || name, lat, lng };
+      // area = region + country ("Gifu, Japan"), so towns sharing a name can be told apart in the list.
+      return { placeId: p.placeId, name, country, area: secondary || country, description: d.formattedAddress || p.text?.text || name, lat, lng };
     } catch {
       return null;
     } finally {

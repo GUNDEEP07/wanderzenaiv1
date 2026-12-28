@@ -228,7 +228,7 @@ export function DestinationSearch({ onSelect, disabled, allowMultiple = false, i
                 className={`suggestion-item ${isSelected ? 'selected' : ''}`}
               >
                 <div className="suggestion-name">{suggestion.name}</div>
-                <div className="suggestion-country">{suggestion.country}</div>
+                <div className="suggestion-country">{suggestion.area || suggestion.country}</div>
                 {isSelected && <div className="checkmark">✓</div>}
               </li>
             );

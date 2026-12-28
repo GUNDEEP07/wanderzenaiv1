@@ -165,7 +165,7 @@ test('autocomplete: Autocomplete (New) + Essentials details, field masks, countr
     return { ok: true, json: async () => ({ id: 'ChIJTakayama00000', location: { latitude: 36.146, longitude: 137.252 }, formattedAddress: 'Takayama, Gifu, Japan' }) };
   };
   const out = await gp.autocomplete('Takayama', { fetchImpl: f });
-  assert.deepEqual(out, [{ placeId: 'ChIJTakayama00000', name: 'Takayama', country: 'Japan', description: 'Takayama, Gifu, Japan', lat: 36.146, lng: 137.252 }]);
+  assert.deepEqual(out, [{ placeId: 'ChIJTakayama00000', name: 'Takayama', country: 'Japan', area: 'Gifu, Japan', description: 'Takayama, Gifu, Japan', lat: 36.146, lng: 137.252 }]);
   assert.equal(calls.length, 3); // autocomplete + 2 valid place IDs
 });
 
