@@ -78,15 +78,18 @@ export function preferFirst(options = [], id) {
 }
 
 /** Route stops with their trip days, de-duplicated (a route can pass a town twice). */
-export function stopsOf(form) {
+// `visits: true` keeps a town visited twice as two stops (Vientiane → Vang Vieng → Vientiane is two
+// stays and the flight home leaves from Vientiane; UAT Dec 29 2026). Must-sees still use one per town.
+export function stopsOf(form, { visits = false } = {}) {
   const bases = form.route?.bases || [];
   let day = 1;
   const seen = new Map();
-  bases.forEach(b => {
+  bases.forEach((b, i) => {
     const from = day;
     day += b.days || 0;
-    if (!seen.has(b.name)) {
-      seen.set(b.name, {
+    const key = visits ? `${b.name}#${i}` : b.name;
+    if (!seen.has(key)) {
+      seen.set(key, {
         name: b.name, country: b.country || form.destinations[0]?.country || form.destinations[0]?.name || '',
         lat: b.lat ?? null, lng: b.lng ?? null, fromDay: from, toDay: day - 1,
         stayType: b.stayType || null, why: b.why || null,
@@ -255,6 +258,7 @@ export default function PlanTrip() {
   };
 
   const stops = useMemo(() => stopsOf(form), [form.route, form.destinations]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stayStops = useMemo(() => stopsOf(form, { visits: true }), [form.route, form.destinations]); // eslint-disable-line react-hooks/exhaustive-deps
   const routeOk = form.route?.forKey === routeKey(form) && (form.route?.bases || []).length > 0;
 
   // ── Validation per step ──
@@ -263,7 +267,7 @@ export default function PlanTrip() {
     if (step === STEP_BASICS) {
       if (!form.destinations.length) errs.destination = 'Pick a country or search for a place.';
       if (form.days < MIN_DAYS || form.days > MAX_DAYS) errs.days = `Trips can be ${MIN_DAYS}–${MAX_DAYS} days.`;
-      const budget = validateBudget(Number(form.budget));
+      const budget = validateBudget(Number(form.budget), form.currency);
       if (!budget.valid) errs.budget = budget.error;
       if (!form.datesFlexible) {
         const span = calculateTripDays(form.travelDate, form.travelDateEnd);
@@ -403,7 +407,7 @@ export default function PlanTrip() {
       optional: true,
     });
     content = (
-      <StepStays stops={stops} startDate={form.datesFlexible ? '' : form.travelDate} endDate={form.datesFlexible ? '' : form.travelDateEnd} days={form.days}
+      <StepStays stops={stayStops} startDate={form.datesFlexible ? '' : form.travelDate} endDate={form.datesFlexible ? '' : form.travelDateEnd} days={form.days}
         adults={prefs.adults || 2} origin={form.userLocation || ''} onOrigin={(v) => set('userLocation', v)}
         alreadyBooked={form.alreadyBooked} onAlreadyBooked={(v) => set('alreadyBooked', v)}
         kids={(prefs.kids || []).length} travelStyles={form.travelStyle} currency={form.currency}

@@ -430,6 +430,26 @@ async function handleVenues(event) {
     const limited = await rateLimitedResponse('aiVenues', ipSubject(event), event);
     if (limited) return limited;
     log.info('Natural language search', { destination, query });
+    // Real places first (UAT Dec 29 2026: "teamLab Planets" in Tokyo took 9.5 s through two Claude calls
+    // and found nothing). Google Text Search near the stop; live only, we keep just the placeId.
+    const la = Number(lat), ln = Number(lng);
+    if (googlePlaces.enabled() && Number.isFinite(la) && Number.isFinite(ln)) {
+      try {
+        const town = String(destination || '').split(',')[0].trim();
+        const found = await googlePlaces.searchText(`${query}${town ? ` ${town}` : ''}`, {
+          fields: googlePlaces.IDEA_FIELDS, pageSize: 5, bias: { lat: la, lng: ln, radiusM: 30000 },
+        });
+        const venues = found
+          .filter((p) => p.location && googlePlaces.KM({ lat: la, lng: ln }, p.location) <= 60)
+          .map((p) => ({
+            id: `g:${p.placeId}`, placeId: p.placeId, name: p.name, address: p.address,
+            lat: p.location.lat, lng: p.location.lng, category: p.typeLabel, source: 'google',
+          }));
+        if (venues.length) return ok({ destination, categories: [{ category: 'Search results', venues, source: 'google' }] }, event);
+      } catch (err) {
+        log.warn('Google place search failed', { error: err.message });
+      }
+    }
     const intent = await interpretNaturalQuery(query, destination || 'this city');
     const resolvedActivity = intent?.foursquareCategory || intent?.venueType || query;
     log.info('Interpreted intent', { intent, resolvedActivity });
