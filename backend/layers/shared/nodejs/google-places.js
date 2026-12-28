@@ -316,8 +316,11 @@ async function details(placeIds, { fetchImpl = fetch } = {}) {
 // The legacy maps/api/place/autocomplete endpoint stopped answering for the new server key.
 const SUGGEST_FIELDS = [
   'suggestions.placePrediction.placeId', 'suggestions.placePrediction.text',
-  'suggestions.placePrediction.structuredFormat',
+  'suggestions.placePrediction.structuredFormat', 'suggestions.placePrediction.types',
 ].join(',');
+// The search box is for destinations only: towns, cities, states/provinces and countries — never restaurants,
+// hospitals or other businesses. Google allows up to 5 primary types (and no mixing with "(regions)").
+const DESTINATION_TYPES = ['locality', 'postal_town', 'administrative_area_level_3', 'administrative_area_level_1', 'country'];
 const SUGGEST_DETAIL_FIELDS = 'id,location,formattedAddress';
 
 /**
@@ -330,7 +333,7 @@ async function autocomplete(input, { limit = 5, sessionToken = null, fetchImpl =
   if (!key) throw new Error('GOOGLE_PLACES_API_KEY not set');
   const text = String(input || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 100);
   if (text.length < 2) return [];
-  const body = { input: text };
+  const body = { input: text, includedPrimaryTypes: DESTINATION_TYPES };
   if (sessionToken) body.sessionToken = sessionToken;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -347,8 +350,18 @@ async function autocomplete(input, { limit = 5, sessionToken = null, fetchImpl =
       throw new Error(`Google Autocomplete ${res.status}: ${t.slice(0, 160)}`);
     }
     const data = await res.json();
+    // Belt and braces: drop anything Google returns without a destination type, and repeats of one name.
+    const seen = new Set();
     predictions = (data.suggestions || []).map((s) => s.placePrediction)
-      .filter((p) => p && PLACE_ID_RE.test(String(p.placeId || ''))).slice(0, Math.max(1, Math.min(5, limit)));
+      .filter((p) => p && PLACE_ID_RE.test(String(p.placeId || '')))
+      .filter((p) => !Array.isArray(p.types) || p.types.some((t) => DESTINATION_TYPES.includes(t)))
+      .filter((p) => {
+        const k = String(p.text?.text || '').toLowerCase();
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      })
+      .slice(0, Math.max(1, Math.min(5, limit)));
   } finally {
     clearTimeout(timer);
   }
@@ -388,6 +401,6 @@ function mapsUrlFor(name, placeId) {
 
 module.exports = {
   enabled, searchText, autocomplete, checkPlace, ideasNear, photoUri, mapsUrlFor, details, KM, nameVariants,
-  passesBar, barReason, isFreeSight, sameName, normalize, nearDuplicate,
+  passesBar, barReason, DESTINATION_TYPES, isFreeSight, sameName, normalize, nearDuplicate,
   PLACE_ID_RE, PHOTO_NAME_RE, MIN_RATING, MIN_REVIEWS, CHECK_FIELDS, IDEA_FIELDS,
 };

@@ -249,7 +249,7 @@ AI-powered slow-travel itinerary SaaS. Live at wanderzenai.com. Solo-maintained.
 - **OpenTripMap**: ✗ Verification undeliverable.
 - **Google Places API (New)**: ✓ Active (Nov 22 2026) via `layers/shared/nodejs/google-places.js` — see "Google Places"
   above. The destination search box (GET /recommendations/autocomplete) uses Autocomplete (New) + Place Details Essentials
-  via `googlePlaces.autocomplete()` since Dec 28 2026 (the legacy endpoint returned nothing for the new key); results
+  via `googlePlaces.autocomplete()` since Dec 28 2026 (towns, cities, states/provinces and countries only: `DESTINATION_TYPES`, no businesses) (the legacy endpoint returned nothing for the new key); results
   are memoised per container for 10 min, and the old `autocomplete_cache` table is dropped once per container (013, Google terms).
 
 Before recommending any new integration, confirm current docs + access.
