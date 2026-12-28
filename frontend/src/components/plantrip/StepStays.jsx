@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { addDaysIso } from '../../utils/tripDates';
+import { staySearch, cityPlaceName } from '../../utils/partnerLinks';
 import { formatRange } from '../../utils/dateRange';
 import { stopInsights, stopLabel, stopDates } from '../../api/stopInsights';
 import { tripCost, budgetCheck, money, moneyCode } from '../../utils/tripCost';
@@ -29,7 +30,7 @@ export function stayPlan(stops, startDate, totalDays) {
 }
 
 export function stayLinks(stay, adults = 2) {
-  const place = [stay.name, stay.country].filter(Boolean).join(', ');
+  const place = staySearch(stay);
   const air = new URL(`https://www.airbnb.com/s/${encodeURIComponent(place)}/homes`);
   const booking = new URL('https://www.booking.com/searchresults.html');
   booking.searchParams.set('ss', place);
@@ -45,8 +46,8 @@ export function stayLinks(stay, adults = 2) {
 }
 
 export function flightsUrl({ from, firstStop, lastStop, startDate, endDate }) {
-  const to = [firstStop?.name, firstStop?.country].filter(Boolean).join(', ');
-  const back = lastStop && lastStop.name !== firstStop?.name ? ` returning from ${[lastStop.name, lastStop.country].filter(Boolean).join(', ')}` : ' return';
+  const to = [cityPlaceName(firstStop?.name), firstStop?.country].filter(Boolean).join(', ');
+  const back = lastStop && lastStop.name !== firstStop?.name ? ` returning from ${[cityPlaceName(lastStop.name), lastStop.country].filter(Boolean).join(', ')}` : ' return';
   const text = `flights ${from ? `from ${from} ` : ''}to ${to}${startDate ? ` on ${startDate}` : ''}${back}${endDate ? ` on ${endDate}` : ''}`;
   return `https://www.google.com/travel/flights?q=${encodeURIComponent(text)}`;
 }
@@ -156,7 +157,7 @@ export default function StepStays({
             {currency && from && (
               fl ? (
                 <fieldset style={s.opts}>
-                  <legend style={s.legend}>Return, per person (estimate){fl.note ? ` · ${fl.note}` : ''}</legend>
+                  <legend style={s.legend}>Return, per person · rough guide, not a live fare{fl.note ? ` · ${fl.note}` : ''}</legend>
                   {[['cheapest', 'Cheapest usually seen', fl.cheapest], ['direct', 'Direct only', fl.direct]].filter(([, , r]) => r).map(([k, label, r]) => (
                     <label key={k} style={s.opt((cost.flights?.kind || 'cheapest') === k)}>
                       <input type="radio" name="wz-flight" checked={(cost.flights?.kind || 'cheapest') === k} onChange={() => onFlightChoice?.(k)} />
@@ -184,7 +185,7 @@ export default function StepStays({
                 {st.why && <p style={s.why}>{st.why}</p>}
                 {est?.stays?.length > 0 ? (
                   <fieldset style={s.opts}>
-                    <legend style={s.legend}>Stay style · per night, typical</legend>
+                    <legend style={s.legend}>Stay style · per night, rough guide</legend>
                     {est.stays.map((o) => (
                       <label key={o.style} style={s.opt(chosen === o.style)}>
                         <input type="radio" name={`wz-stay-${label}`} checked={chosen === o.style} onChange={() => onStayChoice?.(label, o)} />
@@ -211,7 +212,7 @@ export default function StepStays({
           )}
           {currency && !loading && (cost.stays.length > 0 || cost.flights) && (
             <section style={s.total} aria-label="Estimated trip cost" aria-busy={loading}>
-              <div style={s.legend}>Estimated {cost.flights ? 'flights + stays' : 'stays'}{month ? ` · typical ${month} prices` : ''}</div>
+              <div style={s.legend}>Rough guide to {cost.flights ? 'flights + stays' : 'stays'}{month ? ` · typical ${month} prices` : ''} · not a quote</div>
               <div style={s.big}>~{moneyCode(cost.mid, currency)}</div>
               <div style={s.note}>Range {money(cost.low, currency)}–{money(cost.high, currency).replace(/^[^0-9]*/, '')}</div>
               <div style={{ marginTop: 10 }}>
@@ -231,7 +232,7 @@ export default function StepStays({
               )}
               {!from && <div style={{ ...s.note, marginTop: 8 }}>Add your city under Flights to include fares.</div>}
               {cost.missingStays > 0 && !loading && <div style={{ ...s.note, marginTop: 8 }}>Some stops have no estimate yet; the total leaves them out.</div>}
-              <div style={{ ...s.note, marginTop: 8 }}>Estimates from typical fares and room rates, not live prices. The booking links show real ones.</div>
+              <div style={{ ...s.note, marginTop: 8 }}>An AI estimate from typical fares and room rates, not live prices. Real prices can be far higher, especially for dates soon or in holidays. Check the links before you set your budget.</div>
             </section>
           )}
           <p style={s.note}>Links open the booking sites with your town, dates and group filled in; prices are theirs, live.</p>

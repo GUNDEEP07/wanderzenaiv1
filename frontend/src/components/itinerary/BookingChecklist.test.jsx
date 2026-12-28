@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import BookingChecklist from './BookingChecklist';
-import { bookingUrl, toursUrl, hasPartnerIds } from '../../utils/partnerLinks';
+import { bookingUrl, toursUrl, hasPartnerIds, stayPlaceName, cityPlaceName, staySearch } from '../../utils/partnerLinks';
 
 const itinerary = {
   route: { bases: [
@@ -43,4 +43,21 @@ test('checklist: one row per stay in route order, nights and dates, ticks rememb
   expect(screen.getAllByRole('checkbox')[1]).toBeChecked();
   const stayLinks = screen.getAllByRole('link', { name: 'Stays' });
   expect(stayLinks[0].getAttribute('rel')).toMatch(/sponsored/);
+});
+
+test('bracketed stop names: stays search the area, flights the city', () => {
+  expect(stayPlaceName('Kathmandu (Patan)')).toBe('Patan');
+  expect(stayPlaceName('Krabi (Ao Nang)')).toBe('Ao Nang');
+  expect(stayPlaceName('Hoi An')).toBe('Hoi An');
+  expect(cityPlaceName('Kathmandu (Patan)')).toBe('Kathmandu');
+  expect(staySearch({ name: 'Krabi (Ao Nang)', country: 'Thailand' })).toBe('Ao Nang, Thailand');
+});
+
+test('trip-page flights link has a home city and a return date', () => {
+  render(<BookingChecklist tripId="t2" itinerary={itinerary} travelDate="2026-12-01" from="Sydney" />);
+  const q = new URL(screen.getByRole('link', { name: 'Flights' }).getAttribute('href')).searchParams.get('q');
+  // 9 days from 1 Dec → home on 9 Dec
+  expect(q).toBe('flights from Sydney to Hanoi, Vietnam on 2026-12-01 returning from Hoi An, Vietnam on 2026-12-09');
+  const stays = screen.getAllByRole('link', { name: 'Stays' }).map((a) => new URL(a.getAttribute('href')).searchParams.get('ss'));
+  expect(stays[1]).toBe('Sapa, Vietnam');
 });

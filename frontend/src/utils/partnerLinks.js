@@ -7,6 +7,21 @@
  * (`hasPartnerIds()` decides whether the disclosure shows). No prices anywhere: the sites show
  * real ones.
  */
+/**
+ * Booking sites can't match a stop name with a bracket ("Kathmandu (Patan)" found 0 stays).
+ * For a stay, search the specific area in the brackets ("Patan"); for flights, the city outside
+ * them ("Kathmandu"), which has the airport.
+ */
+export function stayPlaceName(name) {
+  const m = String(name || '').match(/^\s*(.+?)\s*\(([^)]+)\)\s*$/);
+  return (m ? m[2] : String(name || '')).trim();
+}
+export function cityPlaceName(name) {
+  return String(name || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+}
+/** "Patan, Nepal" for a stop object { name, country }. */
+export const staySearch = (stop) => [stayPlaceName(stop?.name), stop?.country].filter(Boolean).join(', ');
+
 const BOOKING_AID = String(import.meta.env.VITE_BOOKING_AID || '').trim();
 const GYG_PARTNER_ID = String(import.meta.env.VITE_GYG_PARTNER_ID || '').trim();
 
