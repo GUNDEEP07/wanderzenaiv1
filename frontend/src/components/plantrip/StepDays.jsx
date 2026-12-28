@@ -239,6 +239,7 @@ function AddOwn({ stop, onAdd }) {
               <button type="button" onClick={() => { onAdd(p); setQ(''); setState(null); }}>+ Keep</button>
             </li>
           ))}
+          {state.places.some((p) => p.source === 'google') && <li><span className="ms-attrib">Results: Google Maps</span></li>}
           <li>
             <span>Not listed?</span>
             <button type="button" onClick={addAsWritten}>Keep “{q.trim().slice(0, 40)}” as written</button>

@@ -77,7 +77,7 @@ export default function StepBasics({ form, errors = {}, set, setDays, setStartDa
 
       <section style={s.card} aria-labelledby="wz-when">
         <h2 id="wz-when" style={s.h2}>How long, and when?</h2>
-        <Stepper label="Days" value={form.days} onMinus={() => setDays(form.days - 1)} onPlus={() => setDays(form.days + 1)} minusLabel="One day fewer" plusLabel="One day more" />
+        <Stepper label="Days" value={form.days} onMinus={() => setDays(d => d - 1)} onPlus={() => setDays(d => d + 1)} minusLabel="One day fewer" plusLabel="One day more" />
         {!flexible && (
           <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 10 }}>

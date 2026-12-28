@@ -101,8 +101,12 @@ export default function StepStays({
   useEffect(() => {
     if (!currency) return undefined;
     let live = true;
+    const asked = new Set();
     stops.forEach((stop, index) => {
       const label = stopLabel(stop);
+      // A town visited twice shares one estimate; the first visit's (with the home city) wins.
+      if (asked.has(label)) return;
+      asked.add(label);
       setEstimates((m) => ({ ...m, [label]: m[label]?.stays ? m[label] : { loading: true } }));
       stopInsights(stop, { index, startDate, travelStyles, currency, from })
         .then((ins) => { if (live) setEstimates((m) => ({ ...m, [label]: ins?.estimates || { error: true } })); })
@@ -219,8 +223,8 @@ export default function StepStays({
                 {cost.flights && (
                   <div style={s.totalRow}><span>Flights · {cost.flights.seats} × ~{money((cost.flights.perPerson.low + cost.flights.perPerson.high) / 2, currency)}</span><span>~{money((cost.flights.low + cost.flights.high) / 2, currency)}</span></div>
                 )}
-                {cost.stays.map((x) => (
-                  <div key={x.label} style={s.totalRow}><span>{x.name} · {x.nights} night{x.nights > 1 ? 's' : ''}{cost.rooms > 1 ? ` × ${cost.rooms} rooms` : ''}</span><span>~{money((x.low + x.high) / 2, currency)}</span></div>
+                {cost.stays.map((x, i) => (
+                  <div key={`${x.label}-${i}`} style={s.totalRow}><span>{x.name} · {x.nights} night{x.nights > 1 ? 's' : ''}{cost.rooms > 1 ? ` × ${cost.rooms} rooms` : ''}</span><span>~{money((x.low + x.high) / 2, currency)}</span></div>
                 ))}
               </div>
               {check && (

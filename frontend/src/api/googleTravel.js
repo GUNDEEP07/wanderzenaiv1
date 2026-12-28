@@ -40,6 +40,7 @@ export function formatMinutes(min) {
 
 /** Legs Google can't route: flights, and stops reached by boat or ferry. */
 const NO_GOOGLE_RE = /flight|plane|fly|boat|ferry|cruise|ship/i;
+const TRANSIT_RE = /train|rail|shinkansen|express|metro|bus|coach/i;
 
 /**
  * Google's time for a leg, or null when the route's own estimate is the better guide (same rule
@@ -50,6 +51,9 @@ export function usableLeg(toBase, leg) {
   if (!leg) return null;
   const t = toBase?.transferIn;
   if (t && NO_GOOGLE_RE.test(`${t.mode || ''} ${t.note || ''}`)) return null;
+  // Google has no rail times in some countries (Japan: Hakone → Kyoto "4 h 55 by car" against a
+  // ~2.5 h bullet train, UAT Dec 29 2026). A train/bus leg with only a car time isn't the fastest way.
+  if (typeof leg.transitMin !== 'number' && t && TRANSIT_RE.test(`${t.mode || ''} ${t.note || ''}`)) return null;
   const fast = fastestMin(leg);
   if (fast === null) return null;
   const est = Number(t?.hours);

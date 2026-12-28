@@ -466,7 +466,7 @@ export default function ItineraryView() {
         )}
 
         <div style={{ marginTop: 32 }}>
-          {!itin?.locked && <BookingChecklist tripId={id} itinerary={itin} travelDate={data.travelDate || null} />}
+          {!itin?.locked && <BookingChecklist tripId={id} itinerary={itin} travelDate={data.travelDate || null} from={data.homeCity || undefined} />}
           <TripOverview itinerary={itin} currency={currency} onPickDay={(n) => { setSelectedDay(n); window.scrollTo?.({ top: 0, behavior: 'smooth' }); }}
             onUnlock={() => { const first = days.find(d => d.locked); if (first) setSelectedDay(first.dayNumber); window.scrollTo?.({ top: 0, behavior: 'smooth' }); }} />
         </div>

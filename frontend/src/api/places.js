@@ -30,13 +30,14 @@ export function normalizePlace(v, fallbackCategory, source) {
   const src = v.source || source || 'foursquare';
   return {
     id: v.fsq_id || v.id || `${src}:${name.toLowerCase()}`,
+    placeId: v.placeId || null,
     name,
     category: v.category || fallbackCategory || null,
     address: v.address && v.address !== 'Address not available' ? v.address : null,
     lat: typeof v.lat === 'number' ? v.lat : null,
     lng: typeof v.lng === 'number' ? v.lng : null,
     description: v.description || null,
-    source: src === 'ai' ? 'ai' : 'foursquare',
+    source: src === 'ai' || src === 'google' ? src : 'foursquare',
   };
 }
 

@@ -6,12 +6,27 @@
 const MIN_BUDGET = 500;
 const MAX_BUDGET = 50000;
 
+// The limits are in US dollars; other currencies scale by a rough rate so ₹60,000 (about US$700)
+// isn't refused as "over 50000" (UAT Dec 29 2026). Rough on purpose: it only catches typos.
+const PER_USD = { USD: 1, EUR: 0.95, GBP: 0.8, AUD: 1.55, CAD: 1.4, SGD: 1.35, INR: 85, JPY: 150 };
+const roundNice = (n) => {
+  const p = 10 ** Math.max(0, String(Math.round(n)).length - 2);
+  return Math.round(n / p) * p;
+};
+/** { min, max } for a currency code; unknown codes use the US-dollar limits. */
+export const budgetLimits = (currency = 'USD') => {
+  const k = PER_USD[String(currency || '').toUpperCase()] || 1;
+  return { min: roundNice(MIN_BUDGET * k), max: roundNice(MAX_BUDGET * k) };
+};
+const fmt = (n, currency) => `${String(currency || 'USD').toUpperCase()} ${n.toLocaleString('en')}`;
+
 /**
  * Validates if a budget value is within acceptable range
  * @param {number} budget - The budget value to validate
  * @returns {Object} Validation result with shape { valid: boolean, error: string | null }
  */
-export const validateBudget = (budget) => {
+export const validateBudget = (budget, currency = 'USD') => {
+  const { min, max } = budgetLimits(currency);
   // Check if budget is a number
   if (typeof budget !== 'number' || isNaN(budget)) {
     return {
@@ -24,22 +39,22 @@ export const validateBudget = (budget) => {
   if (budget <= 0) {
     return {
       valid: false,
-      error: 'Budget must be greater than $0'
+      error: 'Budget must be more than 0'
     };
   }
 
   // Check if budget is within valid range
-  if (budget < MIN_BUDGET) {
+  if (budget < min) {
     return {
       valid: false,
-      error: `Budget must be at least $${MIN_BUDGET}`
+      error: `Budget must be at least ${fmt(min, currency)}`
     };
   }
 
-  if (budget > MAX_BUDGET) {
+  if (budget > max) {
     return {
       valid: false,
-      error: `Budget cannot exceed $${MAX_BUDGET}`
+      error: `Budget can be at most ${fmt(max, currency)}`
     };
   }
 

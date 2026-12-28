@@ -13,7 +13,8 @@ const { lockItinerary } = require('./trip-access');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const UNDATED_WINDOW_DAYS = 120; // an undated trip counts as "upcoming" for this long after it was made
-const MAX_BRIEF_CHARS = 9000;
+// 9000 cut a 7-day family trip off at Day 6 (UAT Dec 29 2026: "the rest of that day's plan is cut off").
+const MAX_BRIEF_CHARS = 16000;
 
 const toDate = (v) => {
   if (!v) return null;

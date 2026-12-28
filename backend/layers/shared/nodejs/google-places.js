@@ -111,7 +111,8 @@ function barReason(place) {
 async function searchText(textQuery, { fields = CHECK_FIELDS, pageSize = 5, bias = null, fetchImpl = fetch } = {}) {
   const key = apiKey();
   if (!key) throw new Error('GOOGLE_PLACES_API_KEY not set');
-  const body = { textQuery: String(textQuery).slice(0, 200), pageSize: Math.max(1, Math.min(20, pageSize)) };
+  // English names (UAT Dec 29 2026: Japan ideas came back as 押戸石の丘); Google falls back to the local name.
+  const body = { textQuery: String(textQuery).slice(0, 200), pageSize: Math.max(1, Math.min(20, pageSize)), languageCode: 'en' };
   if (bias && Number.isFinite(bias.lat) && Number.isFinite(bias.lng)) {
     body.locationBias = { circle: { center: { latitude: bias.lat, longitude: bias.lng }, radius: Math.min(50000, bias.radiusM || 30000) } };
   }
@@ -293,7 +294,7 @@ async function details(placeIds, { fetchImpl = fetch } = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-      const res = await fetchImpl(`${BASE}/places/${id}`, {
+      const res = await fetchImpl(`${BASE}/places/${id}?languageCode=en`, {
         headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': DETAIL_FIELDS.join(',') }, signal: controller.signal,
       });
       if (!res.ok) return;
@@ -333,7 +334,7 @@ async function autocomplete(input, { limit = 5, sessionToken = null, fetchImpl =
   if (!key) throw new Error('GOOGLE_PLACES_API_KEY not set');
   const text = String(input || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 100);
   if (text.length < 2) return [];
-  const body = { input: text, includedPrimaryTypes: DESTINATION_TYPES };
+  const body = { input: text, includedPrimaryTypes: DESTINATION_TYPES, languageCode: 'en' };
   if (sessionToken) body.sessionToken = sessionToken;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -369,7 +370,7 @@ async function autocomplete(input, { limit = 5, sessionToken = null, fetchImpl =
     const c = new AbortController();
     const t = setTimeout(() => c.abort(), TIMEOUT_MS);
     try {
-      const q = sessionToken ? `?sessionToken=${encodeURIComponent(sessionToken)}` : '';
+      const q = `?languageCode=en${sessionToken ? `&sessionToken=${encodeURIComponent(sessionToken)}` : ''}`;
       const res = await fetchImpl(`${BASE}/places/${p.placeId}${q}`, {
         headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': SUGGEST_DETAIL_FIELDS }, signal: c.signal,
       });

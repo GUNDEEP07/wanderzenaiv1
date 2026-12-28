@@ -58,3 +58,11 @@ test('safeStep never opens a step whose earlier answers are missing (Dec 27 live
   expect(safeStep(routed, 9)).toBe(4);
   expect(safeStep({}, 0)).toBe(0);
 });
+
+test('stopsOf: one stop per town for must-sees, every visit for stays (UAT Dec 29)', () => {
+  const form = { destinations: [{ name: 'Laos', country: 'Laos' }], route: { bases: [
+    { name: 'Vientiane', country: 'Laos', days: 2 }, { name: 'Vang Vieng', country: 'Laos', days: 3 }, { name: 'Vientiane', country: 'Laos', days: 2 },
+  ] } };
+  expect(stopsOf(form).map(s => s.name)).toEqual(['Vientiane', 'Vang Vieng']);
+  expect(stopsOf(form, { visits: true }).map(s => [s.name, s.fromDay, s.toDay])).toEqual([['Vientiane', 1, 2], ['Vang Vieng', 3, 5], ['Vientiane', 6, 7]]);
+});
