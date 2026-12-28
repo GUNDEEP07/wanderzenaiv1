@@ -208,6 +208,10 @@ AI-powered slow-travel itinerary SaaS. Live at wanderzenai.com. Solo-maintained.
   credited photo, "Open in Google Maps", closed warnings. PDF/email: exact place links (`query_place_id`) only — no
   Google ratings/hours/photos in anything stored. Terms + Privacy name Google Maps (required by Google's policies).
   Deploy passes `GooglePlacesApiKey` only when the `GOOGLE_PLACES_API_KEY` secret exists (else the stack keeps its value).
+  Keys (Dec 28 2026, after the Firebase key leaked from deploy.yml and was misused for Maps APIs): server key
+  `wanderzenai-places-server` (secret `GOOGLE_PLACES_API_KEY`; Places, Places (New), Routes, Weather only) and web key
+  `wanderzenai-web-firebase` (repo variable `FIREBASE_API_KEY`; our web addresses + Identity Toolkit/Token Service only).
+  Never write a key into a workflow file; the Firebase build step fails if the variable is missing.
 - Free-trip copy: never promise "the full guide" for free — free = route + Day 1 + day themes (see Free trips).
 - Photos: Unsplash only through the backend `GET /photos/search` (key stays server-side, cached);
   every API photo shows its credit via `components/PhotoCredit.jsx` (Unsplash API Guidelines).
