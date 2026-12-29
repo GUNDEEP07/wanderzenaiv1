@@ -87,6 +87,24 @@ function useSettled(value, ms = 700) {
   return v;
 }
 
+const rangeText = (low, high, cur) => `${money(low, cur)}–${money(high, cur).replace(/^[^0-9]*/, '')}`;
+
+/** The budget line under the estimate (see budgetCheck in utils/tripCost.js for the levels). */
+export function budgetMessage(check, cur, days) {
+  const b = money(check.budget, cur);
+  if (check.level === 'over') {
+    return `⚠︎ Flights and stays alone come to more than your ${b} budget, even at the low end. Try a cheaper stay style, fewer nights or a bigger budget.`;
+  }
+  if (check.level === 'maybeOver') {
+    return `⚠︎ Flights and stays could use all of your ${b} budget, leaving little or nothing for food and activities. Check real prices before you book.`;
+  }
+  const perDay = check.perDay > 0 ? money(check.perDay, cur) : null;
+  if (check.level === 'tight') {
+    return `⚠︎ That leaves about ${perDay} a day for food and activities${days ? ` over ${days} days` : ''}, which is tight here. A bigger budget or a cheaper stay style gives you more room.`;
+  }
+  return `Leaves about ${rangeText(Math.max(0, check.leftLow), check.leftHigh, cur)} of your ${b} budget for food and activities${perDay ? ` (about ${perDay} a day)` : ''}.`;
+}
+
 export default function StepStays({
   stops, startDate, endDate, days, adults = 2, kids = 0, origin = '', onOrigin, alreadyBooked, onAlreadyBooked,
   travelStyles = [], currency = '', budget = '', budgetScope = 'full-trip',
@@ -217,21 +235,19 @@ export default function StepStays({
           {currency && !loading && (cost.stays.length > 0 || cost.flights) && (
             <section style={s.total} aria-label="Estimated trip cost" aria-busy={loading}>
               <div style={s.legend}>Rough guide to {cost.flights ? 'flights + stays' : 'stays'}{month ? ` · typical ${month} prices` : ''} · not a quote</div>
-              <div style={s.big}>~{moneyCode(cost.mid, currency)}</div>
-              <div style={s.note}>Range {money(cost.low, currency)}–{money(cost.high, currency).replace(/^[^0-9]*/, '')}</div>
+              {/* A range, never one number: these are typical prices, and real ones can be far higher. */}
+              <div style={s.big}>{money(cost.low, currency)}–{moneyCode(cost.high, currency).replace(/^[^0-9]*/, '')}</div>
               <div style={{ marginTop: 10 }}>
                 {cost.flights && (
-                  <div style={s.totalRow}><span>Flights · {cost.flights.seats} × ~{money((cost.flights.perPerson.low + cost.flights.perPerson.high) / 2, currency)}</span><span>~{money((cost.flights.low + cost.flights.high) / 2, currency)}</span></div>
+                  <div style={s.totalRow}><span>Flights · {cost.flights.seats} × {rangeText(cost.flights.perPerson.low, cost.flights.perPerson.high, currency)}</span><span>{rangeText(cost.flights.low, cost.flights.high, currency)}</span></div>
                 )}
                 {cost.stays.map((x, i) => (
-                  <div key={`${x.label}-${i}`} style={s.totalRow}><span>{x.name} · {x.nights} night{x.nights > 1 ? 's' : ''}{cost.rooms > 1 ? ` × ${cost.rooms} rooms` : ''}</span><span>~{money((x.low + x.high) / 2, currency)}</span></div>
+                  <div key={`${x.label}-${i}`} style={s.totalRow}><span>{x.name} · {x.nights} night{x.nights > 1 ? 's' : ''}{cost.rooms > 1 ? ` × ${cost.rooms} rooms` : ''}</span><span>{rangeText(x.low, x.high, currency)}</span></div>
                 ))}
               </div>
               {check && (
-                <div style={{ marginTop: 10, ...(check.over ? s.over : s.ok) }}>
-                  {check.over
-                    ? `About ${money(-check.left, currency)} over your ${money(check.budget, currency)} budget — try a cheaper stay style or fewer nights.`
-                    : `Leaves ~${money(check.left, currency)} of your ${money(check.budget, currency)} budget for food and activities${check.perDay ? ` (~${money(check.perDay, currency)} a day)` : ''}.`}
+                <div role={check.level === 'ok' ? undefined : 'alert'} style={{ marginTop: 10, ...(check.level === 'ok' ? s.ok : s.over) }}>
+                  {budgetMessage(check, currency, days)}
                 </div>
               )}
               {!from && <div style={{ ...s.note, marginTop: 8 }}>Add your city under Flights to include fares.</div>}

@@ -15,6 +15,7 @@ import StopRow from '../components/itinerary/StopRow';
 import { fetchPlaceDetails } from '../api/googlePlaces';
 import TripOverview from '../components/itinerary/TripOverview';
 import DayWeather from '../components/itinerary/DayWeather';
+import TrustStrip from '../components/itinerary/TrustStrip';
 import { fetchTripWeather } from '../api/googleTravel';
 import BookingChecklist from '../components/itinerary/BookingChecklist';
 
@@ -341,11 +342,12 @@ export default function ItineraryView() {
           {itin?.summary && <p style={s.summary}>{plainText(itin.summary)}</p>}
           <div style={s.chips}>
             {data.travelDate && <span style={s.chip}>{shortDate(dateOf(1))} – {shortDate(dateOf(days.length || data.days))}</span>}
-            {formatMoney(itin?.totalEstimatedCost, currency) && <span style={s.chip}>Est. {formatMoney(itin.totalEstimatedCost, currency)}</span>}
+            {formatMoney(itin?.totalEstimatedCost, currency) && <span style={s.chip} title="A rough guide from typical prices, not a quote">Rough guide ~{formatMoney(itin.totalEstimatedCost, currency)}</span>}
             {offlineSince
               ? <span style={{ ...s.chip, color: '#ffe27a', borderColor: 'rgba(255,217,61,0.35)' }}>Offline · saved copy</span>
               : savedOffline && <span style={{ ...s.chip, color: '#5eead4', borderColor: 'rgba(0,212,170,0.35)' }}>Saved on this device for offline</span>}
           </div>
+          <TrustStrip itinerary={itin} />
 
           <div style={s.actions}>
             {data.isOwner && data.hasPdf && (

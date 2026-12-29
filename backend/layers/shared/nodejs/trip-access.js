@@ -70,6 +70,8 @@ function lockItinerary(itinerary, { visibleDays = FREE_VISIBLE_DAYS } = {}) {
     totalEstimatedCost: src.totalEstimatedCost,
     ...(src.route ? { route: src.route } : {}),
     ...(src.currency ? { currency: src.currency } : {}),
+    // The trust strip's numbers (Dec 30 2026): counts across the whole trip, never the place names.
+    ...(src.googleCheck ? { googleCheck: checkCounts(src.googleCheck) } : {}),
     days: [...open, ...shut],
     locked: {
       visibleDays: open.length,
@@ -85,6 +87,12 @@ function lockItinerary(itinerary, { visibleDays = FREE_VISIBLE_DAYS } = {}) {
  * Live-progress days (progress.js shape { day, theme, base, travelDay, stops, eat }) for a
  * locked trip: Day 1 as written, later days as teasers.
  */
+/** { checked, ok, swapped, unverified } as numbers, whether the audit holds lists or numbers. */
+function checkCounts(gc) {
+  const n = (v) => (Array.isArray(v) ? v.length : Math.max(0, Number(v) || 0));
+  return { checked: n(gc.checked), ok: n(gc.ok), swapped: n(gc.swapped), unverified: n(gc.unverified) };
+}
+
 function lockProgressDays(days = [], { visibleDays = FREE_VISIBLE_DAYS } = {}) {
   return (Array.isArray(days) ? days : []).map((d) => (Number(d?.day) <= visibleDays
     ? d

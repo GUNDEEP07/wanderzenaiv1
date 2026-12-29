@@ -64,7 +64,7 @@ export default function TripOverview({ itinerary, currency, onPickDay, onUnlock 
         <section style={s.card} aria-labelledby="wz-budget">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
             <h2 id="wz-budget" style={s.heading}>Budget by day</h2>
-            {tripEstimate > 0 && !locked && <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)', marginBottom: 12 }}>Trip estimate {formatMoney(tripEstimate, currency)}</span>}
+            {tripEstimate > 0 && !locked && <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)', marginBottom: 12 }}>Trip estimate (rough guide) ~{formatMoney(tripEstimate, currency)}</span>}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {rows.map(r => (
@@ -80,7 +80,7 @@ export default function TripOverview({ itinerary, currency, onPickDay, onUnlock 
           <p style={s.note}>
             {locked ? 'Day 1 is shown here; every day’s budget opens with the full trip.' : gap > 0.5
               ? `The trip estimate also covers about ${formatMoney(gap, currency)} not in the daily bars — mostly stays and transfers between towns.`
-              : 'Daily totals include activities, food and getting around.'} Prices are estimates; check before you book.
+              : 'Daily totals include activities, food and getting around.'} These are typical prices, not quotes: real ones can be much higher in holidays or close to your dates, so check before you book.
           </p>
         </section>
       )}
