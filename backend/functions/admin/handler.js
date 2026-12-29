@@ -9,6 +9,7 @@ import { createRequire } from 'module';
 // local copy skipped aud/iss when the project ID was empty and accepted unverified emails.
 const require = createRequire(import.meta.url);
 const { requireUser, AuthError } = require('/opt/nodejs/index');
+const { unlockFunnel } = require('/opt/nodejs/unlock-funnel');
 
 const pool = new Pool({
   host: process.env.DB_HOST,
@@ -158,6 +159,12 @@ export async function handler(event) {
         { stage: 'Submitted', count: submitted.rows[0].count },
         { stage: 'Delivered', count: delivered.rows[0].count },
       ])};
+    }
+
+    // Free Day 1 → unlock, by week (Dec 30 2026). Our own counts; test accounts left out.
+    if (path === '/charts/unlock' && method === 'GET') {
+      const result = await unlockFunnel(pool, { weeks: event.queryStringParameters?.weeks });
+      return { statusCode: 200, headers: CORS, body: JSON.stringify(result) };
     }
 
     if (path === '/submissions' && method === 'GET') {

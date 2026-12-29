@@ -53,3 +53,12 @@ test('ensureUnlockColumn: adds the column, opens pre-lock free trips, once per c
   assert.match(seen[1], /UPDATE submissions SET unlocked_at = created_at[\s\S]*plan = 'free'[\s\S]*created_at < '2026-11-16T00:40:00Z'/);
   ta._reset();
 });
+
+test('lockItinerary keeps the Google check as counts only, never place names (trust strip, Dec 30)', () => {
+  const src = { days: [{ dayNumber: 1 }, { dayNumber: 2 }], googleCheck: { checked: 30, ok: 26, swapped: [{ day: 2, from: 'Secret Bar', to: 'Other' }], unverified: [{ day: 2, name: 'Hidden Temple' }] } };
+  const out = ta.lockItinerary(src);
+  assert.deepEqual(out.googleCheck, { checked: 30, ok: 26, swapped: 1, unverified: 1 });
+  assert.ok(!JSON.stringify(out).includes('Hidden Temple'));
+  assert.ok(!JSON.stringify(out).includes('Secret Bar'));
+  assert.equal(ta.lockItinerary({ days: [] }).googleCheck, undefined);
+});

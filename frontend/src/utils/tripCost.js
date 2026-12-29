@@ -31,14 +31,41 @@ export function tripCost({ plan = [], estimates = {}, stayChoices = {}, flightCh
   return { rooms, seats, stays, flights, missingStays: missing, low, high, mid: Math.round((low + high) / 2 / 10) * 10 };
 }
 
-/** Against a whole-trip budget: what's left for food and activities, or how far over. */
+/**
+ * Against a whole-trip budget, using the whole RANGE (Dec 30 2026, design "ranges + budget warning"):
+ *   over      — even the low end of flights + stays is more than the budget
+ *   maybeOver — the high end is more than the budget
+ *   tight     — what's left a day (middle of the range) for food and activities is less than one night's stay
+ *               (UAT: ₹45,000 for Nepal left ~₹475 a day and nothing warned)
+ *   ok        — otherwise
+ * left / perDay are from the middle of the range; leftLow/leftHigh and perDayLow/perDayHigh bound it.
+ */
 export function budgetCheck(cost, budget, budgetScope, days) {
   const b = Number(budget);
-  if (!b || budgetScope !== 'full-trip' || !cost?.mid) return null;
+  if (!b || budgetScope !== 'full-trip' || !cost?.high) return null;
+  const n = Number(days) || 0;
+  const per = (x) => (n ? Math.round(x / n) : null);
   const left = b - cost.mid;
-  return { budget: b, left, perDay: days ? Math.round(left / days) : null, over: left < 0 };
+  const leftLow = b - cost.high;
+  const leftHigh = b - cost.low;
+  const nightly = (cost.stays || []).length
+    ? Math.min(...cost.stays.map((x) => Number(x.option?.low) || 0)) * (cost.rooms || 1)
+    : 0;
+  let level = 'ok';
+  if (leftHigh < 0) level = 'over';
+  else if (leftLow < 0) level = 'maybeOver';
+  else if (n && nightly > 0 && per(left) < nightly) level = 'tight';
+  return {
+    budget: b, left, perDay: per(left), leftLow, leftHigh, perDayLow: per(leftLow), perDayHigh: per(leftHigh),
+    level, over: level === 'over',
+  };
 }
 
 /** "A$180" (symbol only) and "A$180 AUD" (with the code). */
 export const money = (n, cur) => formatPrice(Math.round(n), cur).replace(/\s[A-Z]{3}$/, '');
-export const moneyCode = (n, cur) => formatPrice(Math.round(n), cur);
+// When the symbol IS the code ("SGD 1,090"), don't add it twice ("SGD 1,090 SGD", UAT Dec 29).
+export const moneyCode = (n, cur) => {
+  const f = formatPrice(Math.round(n), cur);
+  const code = String(cur || '').toUpperCase();
+  return code && f.startsWith(`${code}`) && f.endsWith(` ${code}`) ? f.slice(0, -(code.length + 1)) : f;
+};

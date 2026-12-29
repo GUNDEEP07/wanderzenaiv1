@@ -71,3 +71,15 @@ test('the hero and the phone top bar show the price, not just "free"', () => {
   expect(screen.getByTestId('hero-price')).toHaveTextContent('Full trip A$19 AUD, or 6 trips for A$59 AUD');
   expect(screen.getAllByRole('link', { name: 'Pricing' }).some(a => a.classList.contains('lp-top-price'))).toBe(true);
 });
+
+test('"Your plan travels with you" lists only features that exist, region-neutral, and plans (Dec 30)', () => {
+  renderHome();
+  const section = screen.getByRole('region', { name: 'Your plan travels with you' });
+  for (const f of ['Opens on today.', 'Real weather and travel times.', 'Works offline.', 'A companion that knows your trip.', 'Change a day.']) {
+    expect(within(section).getByText(f)).toBeInTheDocument();
+  }
+  expect(section.textContent).not.toMatch(/Asia|Europe|Oceania/);
+  expect(within(section).getByLabelText('Example of the trip page on the road')).toHaveTextContent('Google Weather');
+  fireEvent.click(within(section).getByRole('button', { name: 'Plan my trip, free' }));
+  expect(screen.getByTestId('plan')).toBeInTheDocument();
+});

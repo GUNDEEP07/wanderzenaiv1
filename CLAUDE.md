@@ -221,6 +221,15 @@ AI-powered slow-travel itinerary SaaS. Live at wanderzenai.com. Solo-maintained.
   (≥60% rain → "Adjust this day" nudge). The generator adds Google's leg times to its prompts only (`googleTravelText`,
   picksPlan.googleLegsText — never saved); the companion gets forecast lines (`tripForecastText`). Dates: pg DATE comes
   back as LOCAL midnight — use `dateOfTripDay` (google-weather.js), not getUTC*. e2e `google-travel`.
+- Launch trust work (Dec 30 2026, Gundeep chose all four recommended options):
+  Trust strip `components/itinerary/TrustStrip.jsx` at the top of every trip page, locked free trips included
+  ("✓ 28 of 30 places confirmed on Google Maps · 2 swapped · longest transfer 1 h 11"): counts from
+  `itinerary.googleCheck` (lockItinerary keeps COUNTS only, never names) + route transfers. Prices: Stays & flights
+  shows a RANGE, never one number; `budgetCheck` (utils/tripCost.js) levels over / maybeOver / tight (less than one
+  night's stay a day left) / ok. Trip page labels the estimate "rough guide". Home: "Your plan travels with you"
+  section (Landing.jsx `ON_ROAD`: only features that exist). Funnel: GET /admin/charts/unlock
+  (`layers/shared/nodejs/unlock-funnel.js`, own DB counts, delivered trips by week, test accounts excluded) →
+  AdminDashboard Funnel tab (`UnlockFunnel`); e2e `unlock-funnel`.
 - Free-trip copy: never promise "the full guide" for free — free = route + Day 1 + day themes (see Free trips).
 - Photos: Unsplash only through the backend `GET /photos/search` (key stays server-side, cached);
   every API photo shows its credit via `components/PhotoCredit.jsx` (Unsplash API Guidelines).

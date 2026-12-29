@@ -72,9 +72,9 @@ describe('estimated cost', () => {
     expect(fetchDestinationInsights).toHaveBeenCalledTimes(2);
     const calls = fetchDestinationInsights.mock.calls.map((c) => [c[0], c[4].from]);
     expect(calls).toEqual([['Da Nang, Vietnam', 'Sydney'], ['Hoi An, Vietnam', '']]);
-    // flights 2 × 800 = 1600; Da Nang 2 nights × 75 = 150; Hoi An 2 nights × 60 = 120 → 1870
-    expect(within(total).getByText('~A$1,870 AUD')).toBeInTheDocument();
-    expect(within(total).getByText(/Leaves ~A\$1,130 of your A\$3,000 budget/)).toBeInTheDocument();
+    // flights 2 × 700–900; Da Nang 2 nights × 60–90; Hoi An 2 nights × 50–70 → A$1,620–2,120 (a range, no single number)
+    expect(within(total).getByText('A$1,620–2,120 AUD')).toBeInTheDocument();
+    expect(within(total).getByText('Leaves about A$880–1,380 of your A$3,000 budget for food and activities (about A$226 a day).')).toBeInTheDocument();
     expect(within(total).getByText(/not live prices/)).toBeInTheDocument();
     expect(screen.queryByText('Direct only')).toBeNull(); // no direct flights offered
   });
@@ -107,6 +107,19 @@ describe('estimated cost', () => {
     renderIt({ stayChoices: { 'Da Nang, Vietnam': 'boutique' }, budget: '1500' });
     await screen.findByText(/Flights · /);
     const total = screen.getByRole('region', { name: 'Estimated trip cost' });
-    expect(within(total).getByText(/over your A\$1,500 budget/)).toBeInTheDocument();
+    expect(within(total).getByRole('alert')).toHaveTextContent('more than your A$1,500 budget, even at the low end');
+  });
+
+  test('a budget just above the range, with more than a night\'s stay a day left, has no warning', async () => {
+    renderIt({ budget: '2300' });
+    await screen.findByText(/Flights · /);
+    // (2,300 − 1,870) / 5 = A$86 a day ≥ A$50 a night → no alert (tight is covered in tripCost.test.js)
+    expect(within(screen.getByRole('region', { name: 'Estimated trip cost' })).queryByRole('alert')).toBeNull();
+  });
+
+  test('a budget inside the range may be over', async () => {
+    renderIt({ budget: '2000' });
+    await screen.findByText(/Flights · /);
+    expect(within(screen.getByRole('region', { name: 'Estimated trip cost' })).getByRole('alert')).toHaveTextContent('could use all of your A$2,000 budget');
   });
 });

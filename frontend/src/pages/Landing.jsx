@@ -69,6 +69,15 @@ export function homePicks(origin, month = currentMonth(), count = 3) {
     .slice(0, count);
 }
 
+// "Your plan travels with you" (on the road). Facts only: each line is a feature that exists today.
+const ON_ROAD = [
+  ['Opens on today.', 'The day you’re in, what’s up next and directions to it, one tap away.'],
+  ['Real weather and travel times.', 'Google’s forecast for each day in the next 10 days, and drive and transit times between your towns.'],
+  ['Works offline.', 'A saved copy for the train, the trail and patchy hotel wifi.'],
+  ['A companion that knows your trip.', 'Ask what to swap if it rains or what to pack; it answers from your plan and the forecast.'],
+  ['Change a day.', 'Rewrite any day with a note, up to three times a trip.'],
+];
+
 export default function Landing() {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
@@ -194,6 +203,36 @@ export default function Landing() {
               </li>
             </ol>
           </div>
+        </section>
+
+        {/* 2b · On the road (Dec 30 2026, Gundeep chose "New home page section"): what a chat answer can't do. */}
+        <section className="lp-wrap lp-section lp-onroad" aria-labelledby="lp-road-h">
+          <div className="lp-onroad-copy">
+            <h2 id="lp-road-h" className="lp-h2">Your plan travels with you</h2>
+            <p className="lp-sub">A chat answer stops at a wall of text. Your plan becomes a trip page you use on the road.</p>
+            <ul className="lp-onroad-list">
+              {ON_ROAD.map(([title, body]) => (
+                <li key={title}><b>{title}</b> <span className="lp-desk-only">{body}</span></li>
+              ))}
+            </ul>
+            <div className="lp-actions"><button type="button" className="lp-btn" onClick={plan}>Plan my trip, free</button></div>
+          </div>
+          <figure className="lp-phone lp-desk-only" aria-label="Example of the trip page on the road">
+            <div className="lp-phone-body">
+              <div className="lp-phone-meta"><span>Example · Day 3 of 8</span><span>Today</span></div>
+              <p className="lp-phone-title">Old town lanes and a riverside supper</p>
+              <div className="lp-road-row"><span aria-hidden="true">🌤</span> 24° / 16° · 10% rain <span className="lp-road-credit">Google Weather</span></div>
+              <div className="lp-road-next"><span className="lp-road-label">Up next · 10:30</span>Lantern workshop, a 12-minute walk</div>
+              <div className="lp-road-row"><span aria-hidden="true">🚗</span> From the last town: 2 h 46 by car · 4 h 02 by bus <span className="lp-road-credit">Google Maps</span></div>
+              <div className="lp-road-chat">
+                <p className="lp-road-q">It might rain after lunch. What&rsquo;s close and indoors?</p>
+                <p className="lp-road-a">The craft museum is 8 minutes from your lunch stop, and the tea house next door has a covered courtyard.</p>
+              </div>
+              <div className="lp-tags">
+                <span className="lp-tag lp-tag--teal">✓ Saved for offline</span><span className="lp-tag">Directions</span><span className="lp-tag">Mark as done</span>
+              </div>
+            </div>
+          </figure>
         </section>
 
         {/* 3 · Not sure where? (live regions, in season this month, closest to the visitor) */}

@@ -22,6 +22,41 @@ async function adminFetch(path, token) {
   return res.json();
 }
 
+/**
+ * Free Day 1 → unlock (Dec 30 2026): delivered trips by the week they were planned, test accounts left
+ * out (GET /admin/charts/unlock). The one number to watch at launch: do free users unlock the full trip?
+ */
+export function UnlockFunnel({ data, s }) {
+  const t = data?.total || {};
+  const pct = (v) => (v === null || v === undefined ? '—' : `${v}%`);
+  return (
+    <section aria-labelledby="wz-unlock-h" style={{ marginTop: 28 }}>
+      <div id="wz-unlock-h" style={s.secTitle}>Free Day 1 → unlock · last {data?.weeksBack || 12} weeks</div>
+      <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+        {[
+          ['Free trips', t.freeTrips], ['Unlocked', t.unlocked], ['Unlock rate', pct(t.unlockRate)], ['Paid from the start', t.paidTrips],
+        ].map(([label, value]) => (
+          <div key={label} style={s.kpi}><div style={s.kpiNum}>{value ?? '—'}</div><div style={s.kpiLabel}>{label}</div></div>
+        ))}
+      </div>
+      {(data?.weeks || []).length === 0 ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>No delivered trips in this period yet.</p> : (
+        <table style={s.table}>
+          <thead><tr>{['Week of', 'Free trips', 'Unlocked', 'Unlock rate', 'Paid from the start'].map((h) => <th key={h} scope="col" style={s.th}>{h}</th>)}</tr></thead>
+          <tbody>
+            {data.weeks.map((w) => (
+              <tr key={w.week}>
+                <td style={s.td}>{w.week}</td><td style={s.td}>{w.freeTrips}</td><td style={s.td}>{w.unlocked}</td>
+                <td style={s.td}>{pct(w.unlockRate)}</td><td style={s.td}>{w.paidTrips}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginTop: 8 }}>Delivered trips only, by the week planned. Test accounts are left out. Our own database; no third-party tracking.</p>
+    </section>
+  );
+}
+
 export default function AdminDashboard() {
   const { currentUser, getIdToken, hasRole, signOut } = useAuth();
   const navigate = useNavigate();
@@ -51,7 +86,7 @@ export default function AdminDashboard() {
       interests: ['/charts/interests'],
       tokens:    ['/charts/tokens'],
       chat:      ['/charts/chat'],
-      funnel:    ['/charts/funnel'],
+      funnel:    ['/charts/funnel', '/charts/unlock'],
       feedback:  ['/feedback'],
       users:     ['/users'],
       roles:     ['/users'],
@@ -246,6 +281,7 @@ export default function AdminDashboard() {
                     )}
                   </div>
                 ))}
+              {tabData.funnel?.[1] && <UnlockFunnel data={tabData.funnel[1]} s={s} />}
             </div>
           )}
 

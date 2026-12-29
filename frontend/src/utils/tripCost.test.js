@@ -1,4 +1,4 @@
-import { tripCost, budgetCheck, money } from './tripCost';
+import { tripCost, budgetCheck, money, moneyCode } from './tripCost';
 
 const plan = [{ name: 'Queenstown', country: 'New Zealand', nights: 3 }, { name: 'Te Anau', country: 'New Zealand', nights: 1 }, { name: 'Last', country: 'NZ', nights: 0 }];
 const estimates = {
@@ -29,10 +29,27 @@ test('direct asked but none exist → cheapest; no estimates yet → counted as 
   expect(none.flights).toBeNull();
 });
 
-test('budget check only for whole-trip budgets', () => {
-  expect(budgetCheck({ mid: 2600 }, 3000, 'full-trip', 5)).toEqual({ budget: 3000, left: 400, perDay: 80, over: false });
-  expect(budgetCheck({ mid: 3600 }, 3000, 'full-trip', 5).over).toBe(true);
-  expect(budgetCheck({ mid: 2600 }, 3000, 'activities', 5)).toBeNull();
-  expect(budgetCheck({ mid: 2600 }, '', 'full-trip', 5)).toBeNull();
+const stays = (low) => [{ option: { low } }];
+test('budget check uses the whole range, only for whole-trip budgets', () => {
+  expect(budgetCheck({ low: 2400, high: 2800, mid: 2600, rooms: 1, stays: stays(50) }, 3000, 'full-trip', 5))
+    .toEqual({ budget: 3000, left: 400, perDay: 80, leftLow: 200, leftHigh: 600, perDayLow: 40, perDayHigh: 120, level: 'ok', over: false });
+  expect(budgetCheck({ low: 3200, high: 4000, mid: 3600, stays: [] }, 3000, 'full-trip', 5).level).toBe('over');
+  expect(budgetCheck({ low: 2800, high: 3300, mid: 3050, stays: [] }, 3000, 'full-trip', 5).level).toBe('maybeOver');
+  expect(budgetCheck({ low: 2600, high: 2800, mid: 2600, stays: [] }, 3000, 'activities', 5)).toBeNull();
+  expect(budgetCheck({ low: 2600, high: 2800, mid: 2600, stays: [] }, '', 'full-trip', 5)).toBeNull();
+});
+
+test('tight: less than one night\'s stay a day left for food and activities (Nepal, UAT Dec 29)', () => {
+  // ₹45,000 budget, flights + stays ₹32,800–51,500 → maybe over; with a lower high end it is "tight"
+  const c = { low: 39000, high: 42000, mid: 40500, rooms: 1, stays: stays(900) };
+  const r = budgetCheck(c, 45000, 'full-trip', 6);
+  expect(r.level).toBe('tight');
+  expect(r.perDay).toBe(750);
+  expect(budgetCheck({ ...c, stays: stays(400) }, 45000, 'full-trip', 6).level).toBe('ok');
   expect(money(2650, 'AUD')).toBe('A$2,650');
+});
+
+test('moneyCode never repeats a code used as the symbol (UAT Dec 29: "SGD 1,090 SGD")', () => {
+  expect(moneyCode(1090, 'SGD')).not.toMatch(/SGD.*SGD/);
+  expect(moneyCode(1090, 'AUD')).toBe('A$1,090 AUD');
 });
