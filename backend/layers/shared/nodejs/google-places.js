@@ -108,11 +108,13 @@ function barReason(place) {
  * Text Search (New). `bias`: { lat, lng, radiusM } prefers results near a stop.
  * Returns normalized places, [] when Google finds nothing; throws on HTTP/network errors.
  */
-async function searchText(textQuery, { fields = CHECK_FIELDS, pageSize = 5, bias = null, fetchImpl = fetch } = {}) {
+async function searchText(textQuery, { fields = CHECK_FIELDS, pageSize = 5, bias = null, includedType = null, fetchImpl = fetch } = {}) {
   const key = apiKey();
   if (!key) throw new Error('GOOGLE_PLACES_API_KEY not set');
   // English names (UAT Dec 29 2026: Japan ideas came back as 押戸石の丘); Google falls back to the local name.
   const body = { textQuery: String(textQuery).slice(0, 200), pageSize: Math.max(1, Math.min(20, pageSize)), languageCode: 'en' };
+  // One Table A type, strictly (airports: never a hotel called "Airport Inn").
+  if (includedType && /^[a-z_]{3,40}$/.test(includedType)) { body.includedType = includedType; body.strictTypeFiltering = true; }
   if (bias && Number.isFinite(bias.lat) && Number.isFinite(bias.lng)) {
     body.locationBias = { circle: { center: { latitude: bias.lat, longitude: bias.lng }, radius: Math.min(50000, bias.radiusM || 30000) } };
   }
@@ -393,6 +395,30 @@ async function autocomplete(input, { limit = 5, sessionToken = null, fetchImpl =
   return out.filter(Boolean);
 }
 
+/**
+ * Name and location of one place by ID (Essentials + displayName), for a prompt or a live answer.
+ * Live only — never store the result. Null when Google can't find it or fails.
+ * @returns {Promise<{ placeId: string, name: string, location: {lat:number,lng:number}|null } | null>}
+ */
+async function basics(placeId, { fetchImpl = fetch } = {}) {
+  const key = apiKey();
+  if (!key || !PLACE_ID_RE.test(String(placeId || ''))) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetchImpl(`${BASE}/places/${placeId}?languageCode=en`, {
+      headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'id,displayName,location' }, signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const p = normalize(await res.json());
+    return p ? { placeId: p.placeId, name: p.name, location: p.location } : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Google Maps link for a place we keep only the ID of (the documented URL scheme). */
 function mapsUrlFor(name, placeId) {
   const q = encodeURIComponent(String(name || 'place').slice(0, 120));
@@ -402,7 +428,7 @@ function mapsUrlFor(name, placeId) {
 }
 
 module.exports = {
-  enabled, searchText, autocomplete, checkPlace, ideasNear, photoUri, mapsUrlFor, details, KM, nameVariants,
+  enabled, searchText, autocomplete, checkPlace, basics, ideasNear, photoUri, mapsUrlFor, details, KM, nameVariants,
   passesBar, barReason, DESTINATION_TYPES, isFreeSight, sameName, normalize, nearDuplicate,
   PLACE_ID_RE, PHOTO_NAME_RE, MIN_RATING, MIN_REVIEWS, CHECK_FIELDS, IDEA_FIELDS,
 };

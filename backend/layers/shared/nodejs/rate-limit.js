@@ -48,6 +48,8 @@ const DEFAULT_LIMITS = Object.freeze({
   // Google Routes (planner route cards + trip page) and Weather (trip page, owner only). Dec 28 2026.
   routeTimes:   [{ limit: 30, windowSeconds: 3600 }, { limit: 120, windowSeconds: 86400 }],
   tripWeather:  [{ limit: 60, windowSeconds: 3600 }, { limit: 300, windowSeconds: 86400 }],
+  // Google Places airport check for the planner's chosen route (Dec 31 2026): ~4 searches a call.
+  routeAirports: [{ limit: 30, windowSeconds: 3600 }, { limit: 120, windowSeconds: 86400 }],
   // Public, YouTube-backed (cached; the API allows ~100 uncached searches a day)
   videos:       [{ limit: 60, windowSeconds: 3600 }],
 });

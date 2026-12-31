@@ -412,7 +412,7 @@ export default function PlanTrip() {
         alreadyBooked={form.alreadyBooked} onAlreadyBooked={(v) => set('alreadyBooked', v)}
         kids={(prefs.kids || []).length} travelStyles={form.travelStyle} currency={form.currency}
         budget={form.budget} budgetScope={form.budgetScope}
-        stayChoices={form.stayChoices || {}} flightChoice={form.flightChoice || 'cheapest'}
+        stayChoices={form.stayChoices || {}} flightChoice={form.flightChoice || 'cheapest'} route={form.route}
         onFlightChoice={(v) => set('flightChoice', v)}
         onStayChoice={(label, opt) => setForm(f => ({
           ...f,

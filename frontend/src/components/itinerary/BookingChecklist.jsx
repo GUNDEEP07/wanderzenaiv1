@@ -7,6 +7,7 @@ import { stayPlan, flightsUrl } from '../plantrip/StepStays';
 import { bookingUrl, toursUrl, hasPartnerIds, staySearch } from '../../utils/partnerLinks';
 import { addDaysIso } from '../../utils/tripDates';
 import { homeCity } from '../../utils/seasons';
+import { useFlightAirports } from '../../api/airports';
 
 const s = {
   card: { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 16, padding: 18, marginBottom: 16 },
@@ -31,6 +32,7 @@ function loadTicks(id) {
  */
 export default function BookingChecklist({ tripId, itinerary, travelDate = null, adults = 2, from = homeCity() }) {
   const [ticks, setTicks] = useState(() => loadTicks(tripId));
+  const air = useFlightAirports(itinerary?.route);
   const route = routeStops(itinerary);
   if (!route.length) return null;
   const totalDays = route[route.length - 1].to;
@@ -49,7 +51,9 @@ export default function BookingChecklist({ tripId, itinerary, travelDate = null,
   const place = (st) => staySearch(st);
   // Fly home on the last day, so Google prices a real return (it guessed one before).
   const endDate = travelDate ? addDaysIso(travelDate, totalDays - 1) : '';
-  const flights = flightsUrl({ from, firstStop: route[0], lastStop: route[route.length - 1], startDate: travelDate || '', endDate });
+  const flights = flightsUrl({ from, firstStop: route[0], lastStop: route[route.length - 1], startDate: travelDate || '', endDate, toAirport: air.arrive, homeAirport: air.depart });
+  const intoText = air.arriveName || route[0].name;
+  const homeText = air.departName || route[route.length - 1].name;
 
   return (
     <section style={s.card} aria-labelledby="wz-book">
@@ -74,7 +78,7 @@ export default function BookingChecklist({ tripId, itinerary, travelDate = null,
         <label style={s.check}>
           <input type="checkbox" style={s.box} checked={ticks.has('flights')} onChange={() => toggle('flights')} />
           <span>
-            <strong>Flights</strong> to {route[0].name}{route[route.length - 1].name !== route[0].name ? `, home from ${route[route.length - 1].name}` : ''}
+            <strong>Flights</strong> into {intoText}{homeText !== intoText ? `, home from ${homeText}` : ''}
             {!travelDate && <span style={s.meta}>Add your start date to search with dates.</span>}
           </span>
         </label>

@@ -37,6 +37,14 @@ test('flights: from home into the first stop, back from the last; never a made-u
   expect(q(flightsUrl({ from: '', firstStop: STOPS[0], lastStop: STOPS[0] }))).toBe('flights to Da Nang, Vietnam return');
 });
 
+test('flights use the route\'s checked airports over town names (Dec 31 2026: Sapa has no airport)', () => {
+  const q = (u) => new URL(u).searchParams.get('q');
+  expect(q(flightsUrl({ from: 'Sydney', firstStop: STOPS[0], lastStop: STOPS[1], startDate: '2026-12-25', endDate: '2026-12-29', toAirport: 'DAD', homeAirport: 'HUI' })))
+    .toBe('flights from Sydney to DAD on 2026-12-25 returning from HUI on 2026-12-29');
+  // same airport both ways → a plain return
+  expect(q(flightsUrl({ from: 'Sydney', firstStop: STOPS[0], lastStop: STOPS[1], toAirport: 'DAD', homeAirport: 'DAD' }))).toBe('flights from Sydney to DAD return');
+});
+
 test('"already booked" hides the suggestions', () => {
   const onAlreadyBooked = jest.fn();
   const { rerender } = render(<StepStays stops={STOPS} startDate="2026-12-25" days={5} onOrigin={jest.fn()} onAlreadyBooked={onAlreadyBooked} />);

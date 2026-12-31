@@ -10,11 +10,15 @@
  *
  * Wire format (inside selected_venues v2 as `route`, so no schema change):
  *   { bases: [{ name, region?, country?, lat?, lng?, days, why?, stayType?,
- *               transferIn?: { mode, hours?, note? }, dayTrips?: [{ name, why? }] }] }
+ *               transferIn?: { mode, hours?, note? }, dayTrips?: [{ name, why? }],
+ *               airport?: { name, code, hours } }],
+ *     airports?: { arrive, depart } }   — see airports.js (Dec 31 2026)
  *
  * Everything here is pure: the /route-plan endpoint, the frontend payload and the
  * generator all pass through sanitizeRoute.
  */
+
+const { sanitizeHint, sanitizeAirports, routeAirports, airportLabel, ROUTE_AIRPORT_RULE } = require('./airports');
 
 const MAX_BASES = 6;
 const MAX_DAY_TRIPS = 4;
@@ -86,10 +90,12 @@ function sanitizeRoute(raw, totalDays) {
         .map(d => (typeof d === 'string' ? { name: str(d, 80), why: '' } : { name: str(d?.name, 80), why: str(d?.why, 160) }))
         .filter(d => d.name)
         .slice(0, MAX_DAY_TRIPS),
+      airport: sanitizeHint(b.airport),
     });
   }
   if (!bases.length) return null;
-  return { bases: balanceDays(bases, totalDays) };
+  const airports = sanitizeAirports(raw.airports);
+  return airports ? { bases: balanceDays(bases, totalDays), airports } : { bases: balanceDays(bases, totalDays) };
 }
 
 /**
@@ -130,10 +136,12 @@ function formatRouteOverview(route) {
     const range = days.length > 1 ? `Days ${days[0]}–${days[days.length - 1]}` : `Day ${days[0]}`;
     return `- ${range}: ${placeName(b)}${b.stayType ? ` (stay: ${b.stayType})` : ''}${b.transferIn ? ` — arrive by ${transferText(b.transferIn)}` : ''}`;
   });
+  const { arrive, depart } = routeAirports(route);
+  const flights = [arrive && `fly into ${airportLabel(arrive)}`, depart && `fly home from ${airportLabel(depart)}`].filter(Boolean).join(', ');
   return `
 
 ROUTE THE TRAVELLER CONFIRMED (bases in order):
-${lines.join('\n')}
+${lines.join('\n')}${flights ? `\nFlights: ${flights}.` : ''}
 The accommodation recommendation should cover each base (one stay per base), and the title and summary should reflect the whole route.`;
 }
 
@@ -254,7 +262,8 @@ const OPTIONS_SCHEMA = `{
           "why": "one sentence: why stay here",
           "stayType": "e.g. family-run guesthouse, farm stay, boutique homestay",
           "transferIn": { "mode": "train|bus|car|ferry|flight|walk|other", "hours": 2.5, "note": "short practical tip" },
-          "dayTrips": [{ "name": "Nearby place", "why": "one short line" }]
+          "dayTrips": [{ "name": "Nearby place", "why": "one short line" }],
+          "airport": { "name": "Nearest airport with passenger flights", "code": "IATA", "hours": 1.0 }
         }
       ]
     }
@@ -301,7 +310,8 @@ const SINGLE_ROUTE_SCHEMA = `{
       "why": "under 15 words",
       "stayType": "e.g. family-run guesthouse",
       "transferIn": { "mode": "train|bus|car|ferry|flight|walk|other", "hours": 2.5, "note": "under 10 words" },
-      "dayTrips": ["Nearby place", "Another nearby place"]
+      "dayTrips": ["Nearby place", "Another nearby place"],
+      "airport": { "name": "Nearest airport with passenger flights", "code": "IATA", "hours": 1.0 }
     }
   ]
 }`;
@@ -362,6 +372,7 @@ Rules:
 - Order stops so travel is short and logical. "days" must add up to exactly ${input.days}; the first day at each later stop is its travel day.
 - transferIn: from the previous stop (null for the first), realistic door-to-door hours.
 - 2 dayTrips per stop, each under ~1.5 h away. Real places only. lat/lng of the stop town. Keep every text field short.
+${ROUTE_AIRPORT_RULE}
 ${seasonRule(input.travelDate)}
 
 Return ONLY this JSON (no other text):
@@ -379,6 +390,7 @@ Rules for every route:
 - Order stops so travel is short and logical. "days" in each route must add up to exactly ${input.days}; the first day at each later stop is its travel day.
 - transferIn: how to get there from the previous stop (null for the first), realistic door-to-door hours.
 - 2–3 dayTrips per stop, each under ~1.5 h away. Real places only. lat/lng of the stop town.
+${ROUTE_AIRPORT_RULE}
 - Make the ${count} routes genuinely different (regions, pace, or style), each one that fits the traveller.
 ${seasonRule(input.travelDate)}
 

@@ -526,6 +526,104 @@ const COUNTRIES = {
   },
 };
 
+/**
+ * Airport for each curated stop (Dec 31 2026): the nearest airport with scheduled passenger flights,
+ * and realistic door-to-door hours from the stop. Our own data (Google only checks it, live, in the
+ * planner — airports.js). Keyed by the stop name exactly as in the routes; a jest/unit test fails if
+ * a curated stop has no entry. Review with the routes in Notion.
+ */
+const A = (code, name, hours) => ({ code, name, hours });
+const GATEWAYS = {
+  // Vietnam
+  'Hanoi': A('HAN', 'Noi Bai International Airport', 1),
+  'Sapa': A('HAN', 'Noi Bai International Airport', 5.5),
+  'Hoi An': A('DAD', 'Da Nang International Airport', 0.75),
+  'Da Nang': A('DAD', 'Da Nang International Airport', 0.25),
+  'Hue': A('HUI', 'Phu Bai International Airport', 0.5),
+  'Ninh Binh': A('HAN', 'Noi Bai International Airport', 2),
+  'Lan Ha Bay': A('HPH', 'Cat Bi International Airport', 2),
+  // Japan
+  'Kyoto': A('KIX', 'Kansai International Airport', 1.5),
+  'Takayama': A('TOY', 'Toyama Airport', 2),
+  'Kanazawa': A('KMQ', 'Komatsu Airport', 0.75),
+  'Tokyo': A('HND', 'Haneda Airport', 0.5),
+  'Hakone': A('HND', 'Haneda Airport', 2),
+  'Fukuoka': A('FUK', 'Fukuoka Airport', 0.25),
+  'Yufuin': A('OIT', 'Oita Airport', 1),
+  'Kurokawa Onsen': A('KMJ', 'Kumamoto Airport', 1.25),
+  // India
+  'Fort Kochi': A('COK', 'Cochin International Airport', 1.25),
+  'Alleppey': A('COK', 'Cochin International Airport', 2),
+  'Munnar': A('COK', 'Cochin International Airport', 3.5),
+  'Dharamshala': A('DHM', 'Kangra Airport', 0.5),
+  'Bir': A('DHM', 'Kangra Airport', 1.5),
+  'Manali': A('KUU', 'Kullu–Manali Airport', 1.5),
+  'Udaipur': A('UDR', 'Maharana Pratap Airport', 0.5),
+  'Kumbhalgarh': A('UDR', 'Maharana Pratap Airport', 2),
+  'Jodhpur': A('JDH', 'Jodhpur Airport', 0.25),
+  // Thailand
+  'Chiang Mai': A('CNX', 'Chiang Mai International Airport', 0.25),
+  'Chiang Dao': A('CNX', 'Chiang Mai International Airport', 1.5),
+  'Chiang Rai': A('CEI', 'Mae Fah Luang–Chiang Rai International Airport', 0.25),
+  'Krabi (Ao Nang)': A('KBV', 'Krabi International Airport', 0.5),
+  'Koh Lanta': A('KBV', 'Krabi International Airport', 2),
+  'Bangkok': A('BKK', 'Suvarnabhumi Airport', 0.75),
+  'Kanchanaburi': A('BKK', 'Suvarnabhumi Airport', 2.5),
+  'Khao Yai': A('BKK', 'Suvarnabhumi Airport', 2.5),
+  // Sri Lanka (Bandaranaike is the only airport with regular international flights)
+  'Kandy': A('CMB', 'Bandaranaike International Airport', 3.5),
+  'Ella': A('CMB', 'Bandaranaike International Airport', 6),
+  'Mirissa': A('CMB', 'Bandaranaike International Airport', 3),
+  'Negombo': A('CMB', 'Bandaranaike International Airport', 0.25),
+  'Sigiriya': A('CMB', 'Bandaranaike International Airport', 4),
+  'Galle': A('CMB', 'Bandaranaike International Airport', 2.5),
+  'Tangalle': A('CMB', 'Bandaranaike International Airport', 3.5),
+  // Indonesia
+  'Ubud': A('DPS', 'Ngurah Rai International Airport', 1.5),
+  'Sidemen': A('DPS', 'Ngurah Rai International Airport', 2),
+  'Amed': A('DPS', 'Ngurah Rai International Airport', 3),
+  'Gili Air': A('LOP', 'Lombok International Airport', 2.5),
+  'Yogyakarta': A('YIA', 'Yogyakarta International Airport', 1.25),
+  // Nepal
+  'Kathmandu (Patan)': A('KTM', 'Tribhuvan International Airport', 0.5),
+  'Pokhara': A('PKR', 'Pokhara International Airport', 0.25),
+  'Bandipur': A('PKR', 'Pokhara International Airport', 2.5),
+  'Bhaktapur': A('KTM', 'Tribhuvan International Airport', 0.5),
+  'Nagarkot': A('KTM', 'Tribhuvan International Airport', 1.25),
+  'Chitwan': A('BHR', 'Bharatpur Airport', 0.5),
+  // Italy
+  'Polignano a Mare': A('BRI', 'Bari Karol Wojtyła Airport', 0.75),
+  'Ostuni': A('BDS', 'Brindisi Airport', 0.5),
+  'Lecce': A('BDS', 'Brindisi Airport', 0.5),
+  'Florence': A('FLR', 'Florence Airport', 0.25),
+  'Pienza': A('FLR', 'Florence Airport', 2),
+  'Lucca': A('PSA', 'Pisa International Airport', 0.5),
+  'Bolzano': A('VRN', 'Verona Villafranca Airport', 2),
+  'Ortisei': A('INN', 'Innsbruck Airport', 1.75),
+  'Cortina d’Ampezzo': A('VCE', 'Venice Marco Polo Airport', 2.25),
+  // Portugal
+  'Lisbon': A('LIS', 'Lisbon Humberto Delgado Airport', 0.5),
+  'Évora': A('LIS', 'Lisbon Humberto Delgado Airport', 1.5),
+  'Vila Nova de Milfontes': A('LIS', 'Lisbon Humberto Delgado Airport', 2.25),
+  'Porto': A('OPO', 'Porto Francisco Sá Carneiro Airport', 0.5),
+  'Pinhão': A('OPO', 'Porto Francisco Sá Carneiro Airport', 2),
+  'Ponte de Lima': A('OPO', 'Porto Francisco Sá Carneiro Airport', 1),
+  'Comporta': A('LIS', 'Lisbon Humberto Delgado Airport', 1.25),
+  'Lagos': A('FAO', 'Faro Airport', 1),
+  // New Zealand
+  'Christchurch': A('CHC', 'Christchurch Airport', 0.25),
+  'Lake Tekapo': A('CHC', 'Christchurch Airport', 3),
+  'Wanaka': A('ZQN', 'Queenstown Airport', 1),
+  'Queenstown': A('ZQN', 'Queenstown Airport', 0.25),
+  'Auckland': A('AKL', 'Auckland Airport', 0.5),
+  'Hahei': A('AKL', 'Auckland Airport', 2.5),
+  'Rotorua': A('ROT', 'Rotorua Airport', 0.25),
+  'Taupō': A('TUO', 'Taupō Airport', 0.25),
+  'Nelson': A('NSN', 'Nelson Airport', 0.25),
+  'Marahau': A('NSN', 'Nelson Airport', 1),
+  'Kaikōura': A('CHC', 'Christchurch Airport', 2.5),
+};
+
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 /**
@@ -593,6 +691,7 @@ function curatedOptions({ destination, days, prefs = {}, travelDate = '' }) {
       ...b,
       country: country.name,
       dayTrips: (b.dayTrips || []).map(name => ({ name })),
+      airport: GATEWAYS[b.name] || null,
     })), days);
     // Judge the route on the stops actually kept for this trip length.
     const key = bases.map(b => b.name).join('>');
@@ -640,4 +739,4 @@ const LIVE_COUNTRIES = Object.values(COUNTRIES)
   .sort((a, b) => LIVE_REGIONS.indexOf(a.region) - LIVE_REGIONS.indexOf(b.region))
   .map(c => c.name);
 
-module.exports = { COUNTRIES, CURATED_COUNTRIES, REGIONS, LIVE_REGIONS, LIVE_COUNTRIES, MONTH_NAMES, findCountry, fitDays, maxStops, longestTransfer, curatedOptions, inSeason, monthRanges };
+module.exports = { COUNTRIES, GATEWAYS, CURATED_COUNTRIES, REGIONS, LIVE_REGIONS, LIVE_COUNTRIES, MONTH_NAMES, findCountry, fitDays, maxStops, longestTransfer, curatedOptions, inSeason, monthRanges };

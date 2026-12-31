@@ -210,3 +210,10 @@ describe('Google travel times (Dec 28 2026)', () => {
     expect(screen.queryByText('3 h 20 by car')).toBeNull();
   });
 });
+
+test('route cards say which airports the trip flies into and home from', () => {
+  const { flightsLine } = require('./StepRoute');
+  expect(flightsLine([{ name: 'Da Nang', airport: { code: 'DAD' } }, { name: 'Hue', airport: { code: 'HUI' } }])).toBe('Fly into DAD · home from HUI');
+  expect(flightsLine([{ name: 'Kandy', airport: { code: 'CMB' } }, { name: 'Ella', airport: { code: 'CMB' } }])).toBe('Fly in and out of CMB');
+  expect(flightsLine([{ name: 'Ubud' }])).toBe('');
+});

@@ -1,0 +1,154 @@
+'use strict';
+// Airports for a route (Dec 31 2026): hints, Google check, prompt lines, curated data.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('path');
+
+const LAYER = path.resolve(__dirname, '../../layers/shared/nodejs');
+const airports = require(path.join(LAYER, 'airports.js'));
+const { sanitizeRoute, formatRouteOverview, buildRouteOptionsPrompt, sanitizePrefs } = require(path.join(LAYER, 'route-plan.js'));
+const { COUNTRIES, GATEWAYS, curatedOptions } = require(path.join(LAYER, 'curated-routes.js'));
+
+const PID = (n) => `ChIJ${'a'.repeat(20)}${n}`;
+
+test('sanitizeHint keeps a name or IATA code, uppercases the code, bounds the hours', () => {
+  assert.deepEqual(airports.sanitizeHint({ name: 'Da Nang International Airport', code: 'dad', hours: '0.8' }), { name: 'Da Nang International Airport', code: 'DAD', hours: 0.75 });
+  assert.deepEqual(airports.sanitizeHint({ code: 'HUI' }), { name: null, code: 'HUI', hours: null });
+  assert.equal(airports.sanitizeHint({ code: 'XXXX' }), null);
+  assert.equal(airports.sanitizeHint({ name: '   ' }), null);
+  assert.equal(airports.sanitizeHint('DAD'), null);
+  assert.equal(airports.sanitizeHint({ name: 'X', hours: 99 }).hours, null);
+  assert.equal(airports.sanitizeHint({ name: '<script>Airport</script>' }).name.includes('<'), false);
+});
+
+test('sanitizeRoute keeps stop airports and route.airports; drops a bad placeId', () => {
+  const r = sanitizeRoute({
+    bases: [
+      { name: 'Hoi An', days: 3, airport: { name: 'Da Nang International Airport', code: 'DAD', hours: 0.75 } },
+      { name: 'Hue', days: 2, airport: { code: 'HUI', hours: 0.5 } },
+    ],
+    airports: {
+      arrive: { placeId: PID(1), code: 'DAD', name: 'Da Nang International Airport', hours: 0.75, near: 'Hoi An' },
+      depart: { placeId: 'bad id!', near: 'Hue' },
+    },
+  }, 5);
+  assert.equal(r.bases[0].airport.code, 'DAD');
+  assert.equal(r.airports.arrive.placeId, PID(1));
+  assert.equal(r.airports.depart, null); // bad placeId and nothing else
+  assert.equal(sanitizeRoute({ bases: [{ name: 'Hue', days: 2 }] }, 2).airports, undefined);
+});
+
+test('routeAirports: a checked choice only counts while it belongs to the first/last stop', () => {
+  const route = {
+    bases: [{ name: 'Hoi An', days: 2, airport: { code: 'DAD', name: 'Da Nang International Airport', hours: 0.75 } },
+      { name: 'Hue', days: 2, airport: { code: 'HUI', name: 'Phu Bai International Airport', hours: 0.5 } }],
+    airports: { arrive: { placeId: PID(2), code: null, name: null, hours: null, near: 'Hoi An' }, depart: { placeId: PID(3), near: 'Hoi An' } },
+  };
+  const { arrive, depart } = airports.routeAirports(route);
+  assert.equal(arrive.placeId, PID(2));
+  assert.equal(depart.code, 'HUI'); // the depart choice was for Hoi An (stops were reordered): use Hue's hint
+  assert.equal(depart.placeId, null);
+});
+
+test('airportPromptText: arrival on Day 1, departure on the last day, far airports say so', () => {
+  const route = sanitizeRoute({ bases: [
+    { name: 'Kandy', days: 3, airport: { code: 'CMB', name: 'Bandaranaike International Airport', hours: 3.5 } },
+    { name: 'Mirissa', days: 3, airport: { code: 'CMB', name: 'Bandaranaike International Airport', hours: 3 } },
+  ] }, 6);
+  const t = airports.airportPromptText(route, [1, 2, 6], 6);
+  assert.match(t, /Day 1 \(ARRIVAL\): the traveller flies into Bandaranaike International Airport \(CMB\), ~3 h 30 from Kandy/);
+  assert.match(t, /journey takes most of the day/);
+  assert.match(t, /Day 6 \(DEPARTURE\): the traveller flies home from Bandaranaike International Airport \(CMB\), ~3 h from Mirissa/);
+  assert.match(t, /3 h before an international flight/);
+  assert.doesNotMatch(t, /mostly the journey/); // 3 h is not over FAR_HOURS
+  assert.equal(airports.airportPromptText(route, [3, 4], 6), ''); // middle days: nothing
+});
+
+test('airportPromptText: live names fill a placeId-only choice; no data still guards the last day', () => {
+  const route = { bases: [{ name: 'Sapa', days: 3 }], airports: { depart: { placeId: PID(4), near: 'Sapa' } } };
+  const t = airports.airportPromptText(route, [3], 3, { depart: { name: 'Noi Bai International Airport', hours: 5.5 } });
+  assert.match(t, /flies home from Noi Bai International Airport, ~5 h 30 from Sapa/);
+  assert.match(t, /mostly the journey/);
+  const bare = airports.airportPromptText({ bases: [{ name: 'Bali' }] }, [1, 5], 5);
+  assert.match(bare, /Day 1 \(ARRIVAL\)/);
+  assert.match(bare, /Day 5 \(DEPARTURE\): the traveller leaves today/);
+});
+
+test('formatRouteOverview names the flights', () => {
+  const route = sanitizeRoute({ bases: [
+    { name: 'Hoi An', days: 3, airport: { code: 'DAD', name: 'Da Nang International Airport' } },
+    { name: 'Hue', days: 2, airport: { code: 'HUI', name: 'Phu Bai International Airport' } },
+  ] }, 5);
+  assert.match(formatRouteOverview(route), /Flights: fly into Da Nang International Airport \(DAD\), fly home from Phu Bai International Airport \(HUI\)\./);
+});
+
+test('Claude route prompts ask for each stop\'s airport', () => {
+  const base = { destination: 'Laos', days: 7, travelStyle: [], prefs: sanitizePrefs({}) };
+  assert.match(buildRouteOptionsPrompt(base), /"airport": \{ "name"/);
+  assert.match(buildRouteOptionsPrompt({ ...base, angle: 'compact' }), /nearest airport with scheduled passenger flights/);
+});
+
+test('every curated stop has a hand-checked airport, and curated options carry it', () => {
+  for (const c of Object.values(COUNTRIES)) {
+    for (const r of c.routes) {
+      for (const b of r.bases) {
+        const g = GATEWAYS[b.name];
+        assert.ok(g, `no airport for ${b.name}`);
+        assert.match(g.code, /^[A-Z]{3}$/);
+        assert.ok(g.hours > 0 && g.hours <= 8, `${b.name} hours`);
+      }
+    }
+  }
+  const o = curatedOptions({ destination: 'Vietnam', days: 7 });
+  assert.ok(o.options.every((opt) => opt.bases.every((b) => b.airport && b.airport.code)));
+});
+
+// ── Google check (fake searchText / legTimes) ─────────────────────────────
+const place = (id, name, lat, lng, types = ['airport'], primaryType = 'airport') => ({ placeId: PID(id), name, location: { lat, lng }, types, primaryType });
+const HOI_AN = { name: 'Hoi An', country: 'Vietnam', lat: 15.88, lng: 108.33 };
+
+test('checkStopAirport: confirms the hint first, lists nearer/other airports, skips airstrips and far ones', async () => {
+  const calls = [];
+  const searchText = async (q, opts) => {
+    calls.push([q, opts.includedType]);
+    if (q.startsWith('Da Nang')) return [place(1, 'Da Nang International Airport', 16.05, 108.2)];
+    return [
+      place(5, 'Hoi An Airstrip', 15.9, 108.3, ['airport'], 'airstrip'),
+      place(6, 'Chu Lai International Airport', 15.4, 108.7),
+      place(1, 'Da Nang International Airport', 16.05, 108.2),
+      place(7, 'Noi Bai International Airport', 21.2, 105.8), // ~700 km: not Hoi An's
+      place(8, 'Military Air Base', 15.95, 108.35),
+    ];
+  };
+  const legTimes = async () => ({ driveMin: 42, transitMin: null });
+  const r = await airports.checkStopAirport(HOI_AN, { name: 'Da Nang International Airport', code: 'DAD', hours: 0.75 }, { searchText, legTimes });
+  assert.equal(r.hintFound, true);
+  assert.equal(r.best.placeId, PID(1));
+  assert.equal(r.best.fromHint, true);
+  assert.equal(r.best.code, 'DAD');
+  assert.equal(r.best.driveMin, 42);
+  assert.deepEqual(r.others.map((o) => o.placeId), [PID(6)]);
+  assert.equal(r.best.location, undefined); // only what the browser needs
+  assert.ok(calls.every(([, t]) => t === 'airport'), 'always a strict airport search');
+});
+
+test('checkStopAirport: a hint Google can\'t find → nearest airport, not from the hint', async () => {
+  const searchText = async (q) => (q.startsWith('Imaginary') ? [] : [place(6, 'Chu Lai International Airport', 15.4, 108.7), place(1, 'Da Nang International Airport', 16.05, 108.2)]);
+  const r = await airports.checkStopAirport(HOI_AN, { name: 'Imaginary Airport', code: 'ZZZ' }, { searchText });
+  assert.equal(r.hintFound, false);
+  assert.equal(r.best.placeId, PID(1)); // closer than Chu Lai
+  assert.equal(r.best.fromHint, false);
+  assert.equal(r.best.code, null);
+});
+
+test('checkStopAirport: Google failing gives an empty answer, never a throw', async () => {
+  const r = await airports.checkStopAirport(HOI_AN, null, { searchText: async () => { throw new Error('503'); } });
+  assert.deepEqual(r, { best: null, others: [], hintFound: false });
+});
+
+test('airportHours: Google\'s time unless it is wildly over our estimate (islands)', () => {
+  assert.equal(airports.airportHours({ driveMin: 45, hours: 0.75 }), 0.75);
+  assert.equal(airports.airportHours({ driveMin: 600, hours: 2.5 }), 2.5); // Gili Air by road: nonsense
+  assert.equal(airports.airportHours({ driveMin: null, transitMin: 90 }), 1.5);
+  assert.equal(airports.airportHours({ hours: 2 }), 2);
+});

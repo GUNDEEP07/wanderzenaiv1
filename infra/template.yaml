@@ -679,6 +679,12 @@ Resources:
             RestApiId: !Ref WanderZenApi
             Path: /route-times
             Method: POST
+        PostRouteAirports:
+          Type: Api
+          Properties:
+            RestApiId: !Ref WanderZenApi
+            Path: /route-airports
+            Method: POST
         GetTripWeather:
           Type: Api
           Properties:

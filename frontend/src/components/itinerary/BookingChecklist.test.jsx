@@ -61,3 +61,14 @@ test('trip-page flights link has a home city and a return date', () => {
   const stays = screen.getAllByRole('link', { name: 'Stays' }).map((a) => new URL(a.getAttribute('href')).searchParams.get('ss'));
   expect(stays[1]).toBe('Sapa, Vietnam');
 });
+
+test('flights: into the arrival airport and home from the last stop\'s airport, not the towns', () => {
+  const withAirports = {
+    ...itinerary,
+    route: { ...itinerary.route, bases: itinerary.route.bases.map((b) => ({ ...b, airport: b.name === 'Hoi An' ? { code: 'DAD', name: 'Da Nang International Airport' } : { code: 'HAN', name: 'Noi Bai International Airport' } })) },
+  };
+  render(<BookingChecklist tripId="t9" itinerary={withAirports} travelDate="2026-12-01" from="Sydney" />);
+  expect(screen.getByText('Flights', { selector: 'strong' }).parentElement).toHaveTextContent('into Noi Bai International Airport (HAN), home from Da Nang International Airport (DAD)');
+  const q = new URL(screen.getByRole('link', { name: 'Flights' }).href).searchParams.get('q');
+  expect(q).toBe('flights from Sydney to HAN on 2026-12-01 returning from DAD on 2026-12-09');
+});

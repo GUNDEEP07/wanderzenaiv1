@@ -22,6 +22,8 @@ const {
 } = require('/opt/nodejs/route-plan');
 
 const googleRoutes = require('/opt/nodejs/google-routes');
+const googlePlacesApi = require('/opt/nodejs/google-places');
+const airports = require('/opt/nodejs/airports');
 
 /**
  * Real travel times between the route's bases (Google Routes, drive + transit) as prompt lines.
@@ -36,6 +38,36 @@ async function googleTravelText(route, submissionId) {
   } catch (err) {
     log.warn('Google travel times failed', { submissionId, error: err.message });
     return '';
+  }
+}
+
+/**
+ * Names / transfer times for the route's airports that the route doesn't carry (the traveller took
+ * Google's airport, so only its placeId is stored). Looked up live for the prompt only — never saved
+ * (Google terms). Best-effort: {} on any trouble, and the prompt falls back to what the route has.
+ * @returns {Promise<{ arrive?: { name, hours }, depart?: { name, hours } }>}
+ */
+async function airportLive(route, submissionId) {
+  if (!route?.bases?.length || !googlePlacesApi.enabled()) return {};
+  const { arrive, depart, first, last } = airports.routeAirports(route);
+  const one = async (a, stop) => {
+    if (!a?.placeId || (a.name && a.hours)) return null;
+    const p = await googlePlacesApi.basics(a.placeId);
+    if (!p) return null;
+    let hours = a.hours;
+    if (!hours && p.location) {
+      const t = await googleRoutes.legTimes({ name: p.name, lat: p.location.lat, lng: p.location.lng }, stop).catch(() => null);
+      hours = airports.airportHours({ driveMin: t?.driveMin, transitMin: t?.transitMin });
+    }
+    return { name: a.name || p.name, hours: hours ?? null };
+  };
+  try {
+    const [a, d] = await Promise.all([one(arrive, first), one(depart, last)]);
+    log.info('Airports for the prompt', { submissionId, arrive: !!(a || arrive), depart: !!(d || depart), live: [!!a, !!d] });
+    return { ...(a ? { arrive: a } : {}), ...(d ? { depart: d } : {}) };
+  } catch (err) {
+    log.warn('Airport lookup failed', { submissionId, error: err.message });
+    return {};
   }
 }
 
@@ -251,7 +283,7 @@ Rules:
 - Costs in ${currency} (${currencySymbol})
 - localName: the place's name in the local language and script when it differs from "location" (so it can be shown to a driver); otherwise null
 - No URLs or markdown links in any field
-${fsTips ? `\n\nReal verified venues — when you reference any of these venues, set venueName to the EXACT name from this list:\n${fsTips}\n\nFor EVERY activity that references a verified venue above, set venueName to the exact venue name (e.g. "venueName":"Kiyomizu-dera Temple (清水寺)"). If the activity doesn't reference one of these venues, set venueName to null.` : ''}${formatRouteForDays(picksPlan?.route, dayNumbers)}${picksPlan?.googleLegsText || ''}${formatPrefsForItinerary(picksPlan?.prefs)}${venuesContext}${extraRules}
+${fsTips ? `\n\nReal verified venues — when you reference any of these venues, set venueName to the EXACT name from this list:\n${fsTips}\n\nFor EVERY activity that references a verified venue above, set venueName to the exact venue name (e.g. "venueName":"Kiyomizu-dera Temple (清水寺)"). If the activity doesn't reference one of these venues, set venueName to null.` : ''}${formatRouteForDays(picksPlan?.route, dayNumbers)}${airports.airportPromptText(picksPlan?.route || { bases: [{ name: destination }] }, dayNumbers, totalDays, picksPlan?.airportLive || {})}${picksPlan?.googleLegsText || ''}${formatPrefsForItinerary(picksPlan?.prefs)}${venuesContext}${extraRules}
 
 Return ONLY a JSON object with a "days" array containing ${dayNumbers.length} day object(s):
 {
@@ -416,6 +448,7 @@ async function adjustOneDay({ adjustmentId, submissionId }, db) {
     if (idx < 0) throw new Error(`Day ${dayNumber} not in itinerary`);
 
     const route = submission.picksPlan.route;
+    if (dayNumber === 1 || dayNumber === submission.days) submission.picksPlan.airportLive = await airportLive(route, submissionId);
     const planned = route ? dayPlanOf(route).find(x => x.day === dayNumber) : null;
     const place = planned ? placeOf(planned.base) : submission.destination;
     const tips = await fetchFoursquareTips(place);
@@ -534,6 +567,7 @@ async function generate(event, db, ctl) {
     const route = submission.picksPlan.route;
     // In memory only: picksPlan is never written back, so Google's times aren't stored.
     submission.picksPlan.googleLegsText = await googleTravelText(route, submissionId);
+    submission.picksPlan.airportLive = await airportLive(route, submissionId);
 
     const currencySymbol = getCurrencySymbol(submission.currency);
 
