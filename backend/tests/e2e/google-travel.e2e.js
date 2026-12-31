@@ -13,6 +13,14 @@ global.fetch = async (url, init = {}) => {
     googleCalls.push(['routes', body.travelMode]);
     return { ok: true, status: 200, json: async () => ({ routes: [{ duration: body.travelMode === 'DRIVE' ? '13800s' : '15600s' }] }) };
   }
+  if (u.startsWith('https://places.googleapis.com/v1/places:searchText')) {
+    const body = JSON.parse(init.body);
+    googleCalls.push(['places', body.includedType, body.strictTypeFiltering]);
+    const P = (id, name, latitude, longitude, types = ['airport', 'international_airport']) => ({ id: `ChIJairport${id}xxxxxxxx`, displayName: { text: name }, location: { latitude, longitude }, types, primaryType: types[0] });
+    if (/^Da Nang/.test(body.textQuery)) return { ok: true, status: 200, json: async () => ({ places: [P(1, 'Da Nang International Airport', 16.05, 108.2)] }) };
+    if (/^Nowhere/.test(body.textQuery)) return { ok: true, status: 200, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ places: [P(2, 'Phu Bai International Airport', 16.4, 107.7), P(1, 'Da Nang International Airport', 16.05, 108.2), P(3, 'Hue Flying Club', 16.45, 107.6, ['airport'])] }) };
+  }
   if (u.startsWith('https://weather.googleapis.com/')) {
     googleCalls.push(['weather', u.includes('latitude=16.46') ? 'Hue' : 'Hoi An']);
     const start = new Date();
@@ -106,6 +114,36 @@ const ITIN = {
     if (x.status === 429) limited = true;
   }
   check('routes: rate-limited per IP', limited);
+
+  // Airports (Dec 31 2026): POST /route-airports checks the first/last stop's airport on Google Places.
+  googleCalls.length = 0;
+  r = await call({ method: 'POST', path: '/route-airports', body: { stops: [
+    { role: 'arrive', ...hoiAn, airport: { name: 'Da Nang International Airport', code: 'DAD', hours: 0.75 } },
+    { role: 'depart', ...hue, airport: { code: 'HUI', name: 'Phu Bai International Airport', hours: 0.5 } },
+  ] } });
+  const [arr, dep] = r.json.airports || [];
+  check('airports: guest gets the checked arrival airport from our hint', r.status === 200 && arr?.role === 'arrive' && arr.best?.name === 'Da Nang International Airport' && arr.best.code === 'DAD' && arr.hintFound === true, JSON.stringify(r.json).slice(0, 300));
+  check('airports: depart stop gets its own airport + a real drive time', dep?.role === 'depart' && dep.best?.name === 'Phu Bai International Airport' && dep.best.driveMin === 230, JSON.stringify(dep).slice(0, 300));
+  check('airports: a flying club is never offered', !JSON.stringify(r.json).includes('Flying Club'));
+  check('airports: every Google search is a strict airport search', googleCalls.filter((c) => c[0] === 'places').every((c) => c[1] === 'airport' && c[2] === true) && googleCalls.some((c) => c[0] === 'places'), JSON.stringify(googleCalls));
+  check('airports: no Google location goes to the browser', !JSON.stringify(r.json).includes('16.05'));
+  const before = googleCalls.length;
+  await call({ method: 'POST', path: '/route-airports', body: { stops: [{ role: 'arrive', ...hoiAn, airport: { name: 'Da Nang International Airport', code: 'DAD', hours: 0.75 } }] } });
+  check('airports: the same stop asked again is answered from memory', googleCalls.length === before, `${googleCalls.length - before} new calls`);
+  r = await call({ method: 'POST', path: '/route-airports', body: { stops: [{ role: 'arrive', ...hoiAn, airport: { name: 'Nowhere Field', code: 'NOP' } }] } });
+  check('airports: a hint Google can\'t confirm → the nearest real airport, flagged', r.status === 200 && r.json.airports[0].hintFound === false && r.json.airports[0].best?.code === null && r.json.airports[0].best?.name, JSON.stringify(r.json).slice(0, 300));
+  r = await call({ method: 'POST', path: '/route-airports', body: { stops: [{ role: 'sideways', ...hoiAn }] } });
+  check('airports: bad role → 400', r.status === 400);
+  r = await call({ method: 'POST', path: '/route-airports', body: { stops: [1, 2, 3].map(() => ({ role: 'arrive', ...hoiAn })) } });
+  check('airports: more than 2 stops → 400', r.status === 400);
+  r = await call({ method: 'POST', path: '/route-airports', body: { stops: [{ role: 'arrive', name: '<script>' }] } });
+  check('airports: unsafe town name → 400', r.status === 400);
+  let aLimited = false;
+  for (let i = 0; i < 31 && !aLimited; i += 1) {
+    const x = await call({ method: 'POST', path: '/route-airports', body: { stops: [{ role: 'arrive', name: `Town ${i}` }] }, ip: '6.6.6.6' });
+    if (x.status === 429) aLimited = true;
+  }
+  check('airports: rate-limited per IP', aLimited);
 
   console.log(out.join('\n')); console.log(`\n${out.filter((x) => x.startsWith('PASS')).length}/${out.length} passed`);
   await db.end(); process.exit(out.some((x) => x.startsWith('FAIL')) ? 1 : 0);

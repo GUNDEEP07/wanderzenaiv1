@@ -15,6 +15,7 @@ const googlePlaces = require('/opt/nodejs/google-places');
 const { countMetric } = require('/opt/nodejs/metrics');
 const googleRoutes = require('/opt/nodejs/google-routes');
 const googleWeather = require('/opt/nodejs/google-weather');
+const airports = require('/opt/nodejs/airports');
 const { searchPhoto, normaliseQuery } = require('./photos');
 const { searchVideos, normaliseVideoQuery } = require('./videos');
 
@@ -78,7 +79,9 @@ exports.handler = async (event) => {
   log.info('Recommendations request', { path, method: event.httpMethod });
 
   try {
-    if (path.includes('/route-times')) {
+    if (path.includes('/route-airports')) {
+      return await handleRouteAirports(event);
+    } else if (path.includes('/route-times')) {
       return await handleRouteTimes(event);
     } else if (path.includes('/trip-weather')) {
       return await handleTripWeather(event);
@@ -194,6 +197,51 @@ async function handleRouteTimes(event) {
     return seen.get(key);
   }));
   return respond(200, { source: 'google', legs: times }, event, { 'Cache-Control': 'private, max-age=3600' });
+}
+
+/**
+ * POST /route-airports { stops: [{ role: 'arrive'|'depart', town…, airport?: { name, code, hours } }] }
+ * → { airports: [{ role, best, others, hintFound }] } (airports.js checkStopAirport).
+ * The planner checks the first and last stop's airport on Google Places (Dec 31 2026). Public
+ * (guests plan too), rate-limited, live only: names and times go to the browser, nothing is stored;
+ * a container keeps answers 10 min so moving between steps doesn't search again.
+ */
+const airportMemo = new Map();
+const AIRPORT_MEMO_MS = 10 * 60 * 1000;
+async function handleRouteAirports(event) {
+  let body;
+  try { body = JSON.parse(event.body || '{}'); } catch { return respond(400, { error: 'Invalid JSON' }, event); }
+  const raw = Array.isArray(body?.stops) ? body.stops : null;
+  if (!raw || !raw.length || raw.length > 2) return respond(400, { error: 'stops: 1–2 { role, name } towns' }, event);
+  const stops = raw.map((st) => ({
+    role: st?.role === 'depart' ? 'depart' : st?.role === 'arrive' ? 'arrive' : null,
+    town: townFromBody(st),
+    hint: airports.sanitizeHint(st?.airport),
+  }));
+  if (stops.some((st) => !st.role || !st.town)) return respond(400, { error: 'Each stop needs a role (arrive|depart) and a town name' }, event);
+  if (!googlePlaces.enabled()) return respond(503, { error: 'Google Places unavailable' }, event);
+
+  const user = await optionalUser(event).catch(() => null);
+  const limited = await rateLimitedResponse('routeAirports', user ? userSubject(user) : ipSubject(event), event);
+  if (limited) return limited;
+
+  const now = Date.now();
+  const results = await Promise.all(stops.map(async ({ role, town, hint }) => {
+    const key = JSON.stringify([town, hint]);
+    const hit = airportMemo.get(key);
+    if (hit && now - hit.at < AIRPORT_MEMO_MS) return { role, ...hit.value };
+    try {
+      const value = await airports.checkStopAirport(town, hint, { searchText: googlePlaces.searchText, legTimes: googleRoutes.legTimes });
+      if (airportMemo.size >= 300) airportMemo.delete(airportMemo.keys().next().value);
+      airportMemo.set(key, { at: now, value });
+      return { role, ...value };
+    } catch (err) {
+      log.warn('Airport check failed', { error: err.message });
+      countMetric('AirportCheckFailed');
+      return { role, best: null, others: [], hintFound: false, error: true };
+    }
+  }));
+  return respond(200, { source: 'google', airports: results }, event, { 'Cache-Control': 'private, max-age=600' });
 }
 
 /**

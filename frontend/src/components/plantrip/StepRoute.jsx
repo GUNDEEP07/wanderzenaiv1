@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DestinationSearch } from './DestinationSearch';
 import RouteMap from '../map/RouteMap';
+import RouteAirports from './RouteAirports';
+import { airportName } from '../../api/airports';
 import { useLegTimes, longestLeg, legText, overLimit, limitText, legKey, formatMinutes, fastestMin, usableLeg } from '../../api/googleTravel';
 
 /**
@@ -83,6 +85,16 @@ const transferText = (t) => (t
 const overLimitText = (from, to, leg, comfort) =>
   `${from.name} → ${to.name} takes about ${formatMinutes(fastestMin(leg))} even the fastest way — over your ${limitText(comfort)} limit between stops.`;
 
+/** "Fly into DAD · home from HUI" from the stops' airport hints (checked on Google once chosen). */
+export function flightsLine(bases) {
+  const a = bases?.[0]?.airport;
+  const d = bases?.length ? bases[bases.length - 1].airport : null;
+  const code = (x) => x?.code || airportName(x);
+  if (!a && !d) return '';
+  if (a && d && code(a) === code(d)) return `Fly in and out of ${code(a)}`;
+  return [a && `Fly into ${code(a)}`, d && `home from ${code(d)}`].filter(Boolean).join(' · ');
+}
+
 function OptionCard({ option, onChoose, focused, onFocusCard, times = {}, comfort = 'medium' }) {
   // Real times from Google Maps when they've arrived; the route's own estimate until then.
   const g = longestLeg(option.bases, times);
@@ -111,6 +123,7 @@ function OptionCard({ option, onChoose, focused, onFocusCard, times = {}, comfor
         ))}
       </div>
       {option.summary && <div style={s.meta}>{option.summary}</div>}
+      {flightsLine(option.bases) && <div style={{ ...s.meta, marginTop: 4 }}>✈ {flightsLine(option.bases)}</div>}
       {g ? (
         <div style={{ ...s.meta, marginTop: 4 }}>
           Longest transfer: {g.from.name} → {g.to.name}, <span style={s.google}>{legText(g.leg)}</span> <span style={s.credit}>· Google Maps</span>
@@ -237,6 +250,8 @@ export default function StepRoute({ form, route, options = [], optionsKey = null
       {chosen.summary && <p style={s.summary}>{chosen.summary}</p>}
 
       <RouteMap stops={bases} height={240} />
+
+      <RouteAirports route={chosen} onChange={onChange} />
 
       <div style={s.counter(total === days)}>
         {total === days ? `✓ All ${days} days placed` : `${total} of ${days} days placed — adjust the days so they add up to ${days}`}

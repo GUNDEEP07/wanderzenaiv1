@@ -221,6 +221,18 @@ AI-powered slow-travel itinerary SaaS. Live at wanderzenai.com. Solo-maintained.
   (≥60% rain → "Adjust this day" nudge). The generator adds Google's leg times to its prompts only (`googleTravelText`,
   picksPlan.googleLegsText — never saved); the companion gets forecast lines (`tripForecastText`). Dates: pg DATE comes
   back as LOCAL midnight — use `dateOfTripDay` (google-weather.js), not getUTC*. e2e `google-travel`.
+- Airports (Dec 31 2026, Gundeep: "build me logic around airport issues … check for airport from google places api"):
+  every route stop carries an airport HINT `base.airport = { name, code (IATA), hours }` — hand-checked `GATEWAYS` in
+  curated-routes.js (a unit test fails if a curated stop has none), asked of Claude for AI routes (`ROUTE_AIRPORT_RULE`).
+  The planner's chosen route checks the first/last stop's airport live: POST /route-airports (recommendations, public,
+  `routeAirports` limit, ≤2 stops, strict `includedType: airport` Text Search near the stop, airstrips/flying clubs/
+  military dropped, ≤400 km, Google drive time; memoised 10 min per container) → `plantrip/RouteAirports.jsx` (fly in /
+  fly home, "Other airports nearby" select, warning over 3 h). The route keeps `route.airports = { arrive, depart }`,
+  each `{ placeId, code, name, hours, near }` — code/name/hours are OUR hint, null when the traveller took Google's airport
+  (Google's name is never stored; looked up live: generator `airportLive()` via `googlePlaces.basics`, trip page via
+  /places/details). `layers/shared/nodejs/airports.js` `airportPromptText` plans Day 1 as arrival and the last day as
+  departure (3 h before an international flight) — even with no airport data. Flight links (StepStays, BookingChecklist)
+  search the airport codes (`useFlightAirports`), falling back to town names.
 - Launch trust work (Dec 30 2026, Gundeep chose all four recommended options):
   Trust strip `components/itinerary/TrustStrip.jsx` at the top of every trip page, locked free trips included
   ("✓ 28 of 30 places confirmed on Google Maps · 2 swapped · longest transfer 1 h 11"): counts from

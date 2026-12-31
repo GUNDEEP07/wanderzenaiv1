@@ -4,6 +4,7 @@ import { staySearch, cityPlaceName } from '../../utils/partnerLinks';
 import { formatRange } from '../../utils/dateRange';
 import { stopInsights, stopLabel, stopDates } from '../../api/stopInsights';
 import { tripCost, budgetCheck, money, moneyCode } from '../../utils/tripCost';
+import { useFlightAirports } from '../../api/airports';
 
 /**
  * Step 4 — Stays & flights (optional; Nov 2026 redesign). Follows the route: one stay per
@@ -45,9 +46,14 @@ export function stayLinks(stay, adults = 2) {
   return { airbnb: air.toString(), booking: booking.toString() };
 }
 
-export function flightsUrl({ from, firstStop, lastStop, startDate, endDate }) {
-  const to = [cityPlaceName(firstStop?.name), firstStop?.country].filter(Boolean).join(', ');
-  const back = lastStop && lastStop.name !== firstStop?.name ? ` returning from ${[cityPlaceName(lastStop.name), lastStop.country].filter(Boolean).join(', ')}` : ' return';
+/**
+ * Google Flights search. `toAirport` / `homeAirport` (an IATA code or airport name from the route's
+ * checked airports, Dec 31 2026) beat the town names — a town like Hoi An or Sapa has no airport.
+ */
+export function flightsUrl({ from, firstStop, lastStop, startDate, endDate, toAirport = '', homeAirport = '' }) {
+  const to = toAirport || [cityPlaceName(firstStop?.name), firstStop?.country].filter(Boolean).join(', ');
+  const home = homeAirport || (lastStop ? [cityPlaceName(lastStop.name), lastStop.country].filter(Boolean).join(', ') : '');
+  const back = home && home !== to && (homeAirport || lastStop?.name !== firstStop?.name) ? ` returning from ${home}` : ' return';
   const text = `flights ${from ? `from ${from} ` : ''}to ${to}${startDate ? ` on ${startDate}` : ''}${back}${endDate ? ` on ${endDate}` : ''}`;
   return `https://www.google.com/travel/flights?q=${encodeURIComponent(text)}`;
 }
@@ -108,8 +114,9 @@ export function budgetMessage(check, cur, days) {
 export default function StepStays({
   stops, startDate, endDate, days, adults = 2, kids = 0, origin = '', onOrigin, alreadyBooked, onAlreadyBooked,
   travelStyles = [], currency = '', budget = '', budgetScope = 'full-trip',
-  stayChoices = {}, onStayChoice, flightChoice = 'cheapest', onFlightChoice,
+  stayChoices = {}, onStayChoice, flightChoice = 'cheapest', onFlightChoice, route = null,
 }) {
+  const air = useFlightAirports(route);
   const plan = stayPlan(stops, startDate, days);
   const first = stops[0];
   const last = stops[stops.length - 1];
@@ -169,12 +176,12 @@ export default function StepStays({
                 <input type="text" style={s.input} value={origin} onChange={e => onOrigin(e.target.value)} placeholder="Your city" maxLength={80} />
               </label>
               <div style={s.label}>Fly into
-                <div style={{ ...s.input, display: 'flex', alignItems: 'center' }}>{first?.name}</div>
+                <div style={{ ...s.input, display: 'flex', alignItems: 'center' }}>{air.arriveName || first?.name}</div>
               </div>
             </div>
             <div style={s.note}>
               {startDate ? `Out ${formatRange(startDate)}` : 'Dates not set'}
-              {last && last.name !== first?.name ? ` · home from ${last.name}` : ''}{endDate ? ` ${formatRange(endDate)}` : ''}
+              {air.departName && air.departName !== air.arriveName ? ` · home from ${air.departName}` : (!air.departName && last && last.name !== first?.name ? ` · home from ${last.name}` : '')}{endDate ? ` ${formatRange(endDate)}` : ''}
             </div>
             {currency && from && (
               fl ? (
@@ -190,7 +197,7 @@ export default function StepStays({
                 </fieldset>
               ) : estimates[firstLabel]?.loading ? <div style={s.note} role="status">Estimating fares…</div> : null
             )}
-            <a href={flightsUrl({ from: origin.trim(), firstStop: first, lastStop: last, startDate, endDate })} target="_blank" rel="noopener noreferrer" style={s.primary}>Search Google Flights</a>
+            <a href={flightsUrl({ from: origin.trim(), firstStop: first, lastStop: last, startDate, endDate, toAirport: air.arrive, homeAirport: air.depart })} target="_blank" rel="noopener noreferrer" style={s.primary}>Search Google Flights</a>
           </section>
 
           {plan.filter(st => st.nights > 0).map(st => {
