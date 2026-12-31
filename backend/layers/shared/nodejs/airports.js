@@ -214,8 +214,15 @@ async function checkStopAirport(stop, hint, { searchText, legTimes = null } = {}
     searchText(`airport near ${place}`, { fields: AIRPORT_FIELDS, pageSize: 8, bias, includedType: 'airport' }).catch(() => []),
   ]);
   const hinted = usable(fromHint)[0] || null;
+  let found = usable(nearby);
+  // No airline airport among "airport near X" (live Dec 31 2026: Lecce got only the Lepore flying
+  // field; Brindisi, 72 km, wasn't in the results). Ask once more, for international ones.
+  if (!hinted && !found.some(isInternational)) {
+    const more = await searchText(`international airport near ${place}`, { fields: AIRPORT_FIELDS, pageSize: 5, bias, includedType: 'airport' }).catch(() => []);
+    found = found.concat(usable(more).filter((p) => !found.some((q) => q.placeId === p.placeId)));
+  }
   const rank = (p) => near(p) + (isInternational(p) ? 0 : INTL_BONUS_KM);
-  const byDistance = usable(nearby).sort((a, b) => rank(a) - rank(b));
+  const byDistance = found.sort((a, b) => rank(a) - rank(b));
   const seen = new Set();
   const list = [];
   for (const p of [hinted, ...byDistance].filter(Boolean)) {

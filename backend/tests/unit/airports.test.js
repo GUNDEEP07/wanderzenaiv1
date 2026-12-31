@@ -213,3 +213,20 @@ test('checkStopAirport: alternatives are real airline airports, no duplicates (l
   assert.equal(r.best.name, 'Noi Bai International Airport');
   assert.deepEqual(r.others.map((o) => o.name), ['Cat Bi International Airport']);
 });
+
+test('checkStopAirport: no airline airport in the first search → one more search for international ones (live Dec 31: Lecce)', async () => {
+  const LECCE = { name: 'Lecce', region: 'Puglia', country: 'Italy', lat: 40.35, lng: 18.17 };
+  const queries = [];
+  const searchText = async (q) => {
+    queries.push(q);
+    if (q.startsWith('international airport near')) return [{ ...place(5, 'Brindisi Airport', 40.66, 17.95), reviews: 9000 }];
+    return [{ ...place(4, 'Aeroporto di Lecce - Lepore', 40.36, 18.29), reviews: 40 }];
+  };
+  const r = await airports.checkStopAirport(LECCE, null, { searchText });
+  assert.equal(r.best.name, 'Brindisi Airport');
+  assert.deepEqual(queries, ['airport near Lecce, Puglia, Italy', 'international airport near Lecce, Puglia, Italy']);
+  // a hint or an airline airport in the first search → no second search
+  queries.length = 0;
+  await airports.checkStopAirport(HOI_AN, null, { searchText: async (q) => { queries.push(q); return [place(1, 'Da Nang International Airport', 16.05, 108.2)]; } });
+  assert.equal(queries.length, 1);
+});
