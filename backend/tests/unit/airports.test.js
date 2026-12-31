@@ -173,6 +173,27 @@ test('checkStopAirport: an international airport beats a slightly nearer domesti
     place(2, 'Big International Airport', 16.2, 108.2, ['international_airport', 'airport']),
   ];
   assert.equal((await airports.checkStopAirport(HOI_AN, null, { searchText })).best.name, 'Big International Airport');
-  const far = async () => [place(1, 'Small Domestic Airport', 15.9, 108.35), place(2, 'Far International Airport', 17.5, 107, ['international_airport'])];
+  const far = async () => [place(1, 'Small Domestic Airport', 15.9, 108.35), place(2, 'Far International Airport', 18.5, 106, ['international_airport'])];
   assert.equal((await airports.checkStopAirport(HOI_AN, null, { searchText: far })).best.name, 'Small Domestic Airport');
+});
+
+test('checkStopAirport: live Dec 31 Puglia — a transfer company and a flying field never beat Bari / Brindisi', async () => {
+  const POLIGNANO = { name: 'Polignano a Mare', country: 'Italy', lat: 40.99, lng: 17.22 };
+  const searchText = async () => [
+    place(1, 'Transfer Experience', 41.0, 17.21),
+    place(2, 'Bari International Airport-Karol Wojtyla', 41.14, 16.76, ['international_airport', 'airport']),
+    place(3, 'Taranto-Grottaglie Airport', 40.52, 17.4),
+  ];
+  const r = await airports.checkStopAirport(POLIGNANO, null, { searchText });
+  assert.equal(r.best.name, 'Bari International Airport-Karol Wojtyla');
+  assert.ok(!r.others.some((o) => o.name === 'Transfer Experience'));
+  const LECCE = { name: 'Lecce', country: 'Italy', lat: 40.35, lng: 18.17 };
+  const lecce = async () => [place(4, 'Aeroporto di Lecce - Lepore', 40.36, 18.29), place(5, 'Brindisi Airport', 40.66, 17.95, ['international_airport', 'airport'])];
+  assert.equal((await airports.checkStopAirport(LECCE, null, { searchText: lecce })).best.name, 'Brindisi Airport');
+});
+
+test('checkStopAirport: thousands of Google reviews count as a real airport when the type is missing', async () => {
+  const LECCE = { name: 'Lecce', country: 'Italy', lat: 40.35, lng: 18.17 };
+  const lecce = async () => [{ ...place(4, 'Aeroporto di Lecce - Lepore', 40.36, 18.29), reviews: 40 }, { ...place(5, 'Brindisi Airport', 40.66, 17.95), reviews: 9000 }];
+  assert.equal((await airports.checkStopAirport(LECCE, null, { searchText: lecce })).best.name, 'Brindisi Airport');
 });

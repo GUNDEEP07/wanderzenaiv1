@@ -31,8 +31,17 @@ const NOT_PASSENGER_RE = /airstrip|airfield|heliport|helipad|helicopter|military
  * 2 km further; Sapa's offered "Dự án Cảng hàng không Sapa" — the airport PROJECT).
  */
 const NOT_OPEN_RE = /\b(old|former|disused|abandoned|defunct|proposed|planned|future)\b|under construction|\bproject\b|dự án|du an/i;
-/** Within this many extra km, an international airport beats a nearer one (more flights home). */
-const INTL_BONUS_KM = 60;
+/**
+ * Without our hint, a non-international airport only wins when it is this much nearer than the
+ * nearest international one (live Dec 31 2026: Lecce got the Lepore flying field, 11 km, over
+ * Brindisi, 72 km). Small airports with real flights (Toyama, Kangra…) come from our hints.
+ */
+const INTL_BONUS_KM = 150;
+/**
+ * The name must say "airport" in some language (live Dec 31 2026: "Transfer Experience", a transfer
+ * company Google types as an airport, won for Polignano a Mare).
+ */
+const AIRPORT_NAME_RE = /airport|aeroport|aéroport|aeropuerto|aeroporto|aerodrom|flughafen|luchthaven|lufthavn|flygplats|lentoasema|lotnisko|letiště|havalimani|havalimanı|repülőtér|аэропорт|sân bay|cảng hàng không|bandara|bandar udara|lapangan terbang|ท่าอากาศยาน|สนามบิน|空港|机场|機場|공항|हवाई अड्डा|विमानस्थल|international/i;
 
 const str = (v, max) => {
   if (typeof v !== 'string') return null;
@@ -169,12 +178,17 @@ const isPassengerAirport = (p) => !!p && !!p.location
   && (p.types || []).some((t) => t === 'airport' || t === 'international_airport')
   && !NOT_PASSENGER_RE.test(p.name || '')
   && !NOT_OPEN_RE.test(p.name || '')
+  && AIRPORT_NAME_RE.test(p.name || '')
   && !['CLOSED_PERMANENTLY', 'CLOSED_TEMPORARILY'].includes(p.status)
   && !['airstrip', 'heliport'].includes(p.primaryType);
 
-const isInternational = (p) => (p.types || []).includes('international_airport') || /international/i.test(p.name || '');
+/** Busy enough for airline flights: Google calls it international, or thousands review it (live only). */
+const MAJOR_REVIEWS = 1000;
+const isInternational = (p) => (p.types || []).includes('international_airport') || /international/i.test(p.name || '')
+  || (p.reviews || 0) >= MAJOR_REVIEWS;
 
-const AIRPORT_FIELDS = ['places.id', 'places.displayName', 'places.location', 'places.types', 'places.primaryType', 'places.businessStatus'];
+// userRatingCount (Enterprise field): a flying field has dozens of reviews, an airline airport thousands.
+const AIRPORT_FIELDS = ['places.id', 'places.displayName', 'places.location', 'places.types', 'places.primaryType', 'places.businessStatus', 'places.userRatingCount'];
 
 /**
  * Check one stop's airport on Google Places. Live only: the result goes to the browser, never to
@@ -200,7 +214,7 @@ async function checkStopAirport(stop, hint, { searchText, legTimes = null } = {}
     searchText(`airport near ${place}`, { fields: AIRPORT_FIELDS, pageSize: 8, bias, includedType: 'airport' }).catch(() => []),
   ]);
   const hinted = usable(fromHint)[0] || null;
-  const rank = (p) => near(p) - (isInternational(p) ? INTL_BONUS_KM : 0);
+  const rank = (p) => near(p) + (isInternational(p) ? 0 : INTL_BONUS_KM);
   const byDistance = usable(nearby).sort((a, b) => rank(a) - rank(b));
   const seen = new Set();
   const list = [];
