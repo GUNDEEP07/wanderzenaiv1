@@ -3,7 +3,9 @@
  * Validates budget values and detects suspicious inputs (likely typos or errors)
  */
 
-const MIN_BUDGET = 500;
+// US$200 (Dec 31 2026, Gundeep): $500 refused real budget trips (a ₹25,000 Nepal week); the planner's
+// "tight" warning now flags low budgets instead of refusing them.
+const MIN_BUDGET = 200;
 const MAX_BUDGET = 50000;
 
 // The limits are in US dollars; other currencies scale by a rough rate so ₹60,000 (about US$700)
