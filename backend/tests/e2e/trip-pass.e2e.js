@@ -51,6 +51,21 @@ const out = []; const check = (n, c, d='') => out.push(`${c?'PASS':'FAIL'}  ${n}
   const okN = par.filter(x => x.statusCode === 200).length;
   check('6 parallel submits: 3 from the pass + 1 credit, never more', okN === 4 && await left() === 0 && await credits() === 0, `${okN} ok`);
 
+  // Heavy race straight on spendPass: 2 passes, 10 trips, 40 at once. SKIP LOCKED refused about half of
+  // these rounds (Dec 31 2026); waiting on the lock gives exactly 10 every time.
+  {
+    const { spendPass } = require('/opt/nodejs/trip-pass');
+    let badRounds = 0;
+    for (let round = 0; round < 5; round++) {
+      const em = `race${now}_${round}@example.com`;
+      await db.query(`insert into trip_passes (email, trips_total, trips_left, expires_at) values ($1,4,4,NOW()+interval '1 day'),($1,6,6,NOW()+interval '2 day')`, [em]);
+      const got = (await Promise.all(Array.from({ length: 40 }, () => spendPass(db, em)))).filter(Boolean).length;
+      const rest = (await db.query('select sum(trips_left)::int s, min(trips_left)::int m from trip_passes where email=$1', [em])).rows[0];
+      if (got !== 10 || rest.s !== 0 || rest.m < 0) badRounds++;
+    }
+    check('40 parallel pass spends on 10 trips: exactly 10 succeed, never below 0 (5 rounds)', badRounds === 0, `${badRounds} bad rounds`);
+  }
+
   await db.query(`insert into trip_passes (email, trips_total, trips_left, expires_at) values ($1, 2, 2, NOW() - interval '1 day')`, [email]);
   r = await call('GET', '/entitlement', uid, email); e = JSON.parse(r.body).data;
   check('an expired pass is not used', e.source !== 'pass', JSON.stringify(e));
