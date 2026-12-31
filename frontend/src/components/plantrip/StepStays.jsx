@@ -46,17 +46,32 @@ export function stayLinks(stay, adults = 2) {
   return { airbnb: air.toString(), booking: booking.toString() };
 }
 
+const GF = (text) => `https://www.google.com/travel/flights?q=${encodeURIComponent(text)}`;
+
 /**
- * Google Flights search. `toAirport` / `homeAirport` (an IATA code or airport name from the route's
- * checked airports, Dec 31 2026) beat the town names — a town like Hoi An or Sapa has no airport.
+ * Google Flights searches for the trip: one round trip when it starts and ends at the same place,
+ * else two one-way searches (there, and home). `toAirport` / `homeAirport` (IATA code or airport
+ * name from the route's checked airports) beat town names — Hoi An or Sapa has no airport.
+ * Live test Dec 31 2026: Google Flights ignores "… returning from X …" (empty search, even with
+ * towns); it understands "Flights to X from Y on D through D" and "One way flights to X from Y on D".
+ * @returns {Array<{ key: 'round'|'there'|'home', label: string, url: string }>}
  */
-export function flightsUrl({ from, firstStop, lastStop, startDate, endDate, toAirport = '', homeAirport = '' }) {
+export function flightLinks({ from, firstStop, lastStop, startDate, endDate, toAirport = '', homeAirport = '' }) {
   const to = toAirport || [cityPlaceName(firstStop?.name), firstStop?.country].filter(Boolean).join(', ');
-  const home = homeAirport || (lastStop ? [cityPlaceName(lastStop.name), lastStop.country].filter(Boolean).join(', ') : '');
-  const back = home && home !== to && (homeAirport || lastStop?.name !== firstStop?.name) ? ` returning from ${home}` : ' return';
-  const text = `flights ${from ? `from ${from} ` : ''}to ${to}${startDate ? ` on ${startDate}` : ''}${back}${endDate ? ` on ${endDate}` : ''}`;
-  return `https://www.google.com/travel/flights?q=${encodeURIComponent(text)}`;
+  const home = homeAirport || (lastStop ? [cityPlaceName(lastStop.name), lastStop.country].filter(Boolean).join(', ') : '') || to;
+  const fromPart = from ? ` from ${from}` : '';
+  if (!home || home.toLowerCase() === to.toLowerCase()) {
+    const dates = startDate ? ` on ${startDate}${endDate ? ` through ${endDate}` : ''}` : '';
+    return [{ key: 'round', label: 'Flights', url: GF(`Flights to ${to}${fromPart}${dates}`) }];
+  }
+  return [
+    { key: 'there', label: 'Flight there', url: GF(`One way flights to ${to}${fromPart}${startDate ? ` on ${startDate}` : ''}`) },
+    { key: 'home', label: 'Flight home', url: GF(from ? `One way flights to ${from} from ${home}${endDate ? ` on ${endDate}` : ''}` : `One way flights from ${home}${endDate ? ` on ${endDate}` : ''}`) },
+  ];
 }
+
+/** The first flight search (kept for callers that show one link). */
+export const flightsUrl = (args) => flightLinks(args)[0].url;
 
 const s = {
   card: { background: '#111827', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 16, padding: 16, display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 },
@@ -197,7 +212,16 @@ export default function StepStays({
                 </fieldset>
               ) : estimates[firstLabel]?.loading ? <div style={s.note} role="status">Estimating fares…</div> : null
             )}
-            <a href={flightsUrl({ from: origin.trim(), firstStop: first, lastStop: last, startDate, endDate, toAirport: air.arrive, homeAirport: air.depart })} target="_blank" rel="noopener noreferrer" style={s.primary}>Search Google Flights</a>
+            {(() => {
+              const links = flightLinks({ from: origin.trim(), firstStop: first, lastStop: last, startDate, endDate, toAirport: air.arrive, homeAirport: air.depart });
+              return links.length === 1
+                ? <a href={links[0].url} target="_blank" rel="noopener noreferrer" style={s.primary}>Search Google Flights</a>
+                : (
+                  <div style={s.links}>
+                    {links.map((l) => <a key={l.key} href={l.url} target="_blank" rel="noopener noreferrer" style={s.primary}>{l.label}</a>)}
+                  </div>
+                );
+            })()}
           </section>
 
           {plan.filter(st => st.nights > 0).map(st => {

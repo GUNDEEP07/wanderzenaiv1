@@ -3,7 +3,7 @@
 // Ticks are kept in this browser only. Never prices: the booking sites show real ones.
 import { useState } from 'react';
 import { routeStops } from '../../utils/tripPlan';
-import { stayPlan, flightsUrl } from '../plantrip/StepStays';
+import { stayPlan, flightLinks } from '../plantrip/StepStays';
 import { bookingUrl, toursUrl, hasPartnerIds, staySearch } from '../../utils/partnerLinks';
 import { addDaysIso } from '../../utils/tripDates';
 import { homeCity } from '../../utils/seasons';
@@ -51,7 +51,7 @@ export default function BookingChecklist({ tripId, itinerary, travelDate = null,
   const place = (st) => staySearch(st);
   // Fly home on the last day, so Google prices a real return (it guessed one before).
   const endDate = travelDate ? addDaysIso(travelDate, totalDays - 1) : '';
-  const flights = flightsUrl({ from, firstStop: route[0], lastStop: route[route.length - 1], startDate: travelDate || '', endDate, toAirport: air.arrive, homeAirport: air.depart });
+  const flights = flightLinks({ from, firstStop: route[0], lastStop: route[route.length - 1], startDate: travelDate || '', endDate, toAirport: air.arrive, homeAirport: air.depart });
   const intoText = air.arriveName || route[0].name;
   const homeText = air.departName || route[route.length - 1].name;
 
@@ -83,7 +83,7 @@ export default function BookingChecklist({ tripId, itinerary, travelDate = null,
           </span>
         </label>
         <div style={s.links}>
-          <a style={s.link} href={flights} target="_blank" rel="noopener noreferrer">Flights</a>
+          {flights.map((l) => <a key={l.key} style={s.link} href={l.url} target="_blank" rel="noopener noreferrer">{l.label}</a>)}
         </div>
       </div>
       <p style={s.note}>

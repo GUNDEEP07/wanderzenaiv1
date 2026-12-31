@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import StepStays, { stayPlan, stayLinks, flightsUrl } from './StepStays';
+import StepStays, { stayPlan, stayLinks, flightsUrl, flightLinks } from './StepStays';
 import { fetchDestinationInsights } from '../../api/destinationInsights';
 import { _clearStopInsights } from '../../api/stopInsights';
 
@@ -30,19 +30,25 @@ test('booking links carry the town, dates and group', () => {
   expect(b.searchParams.get('group_adults')).toBe('2');
 });
 
-test('flights: from home into the first stop, back from the last; never a made-up origin', () => {
+test('flights: one round trip when the trip starts and ends in one place, else there + home (Google Flights wording, live Dec 31)', () => {
   const q = (u) => new URL(u).searchParams.get('q');
-  expect(q(flightsUrl({ from: 'Sydney', firstStop: STOPS[0], lastStop: STOPS[1], startDate: '2026-12-25', endDate: '2026-12-29' })))
-    .toBe('flights from Sydney to Da Nang, Vietnam on 2026-12-25 returning from Hoi An, Vietnam on 2026-12-29');
-  expect(q(flightsUrl({ from: '', firstStop: STOPS[0], lastStop: STOPS[0] }))).toBe('flights to Da Nang, Vietnam return');
+  const two = flightLinks({ from: 'Sydney', firstStop: STOPS[0], lastStop: STOPS[1], startDate: '2026-12-25', endDate: '2026-12-29' });
+  expect(two.map((l) => [l.label, q(l.url)])).toEqual([
+    ['Flight there', 'One way flights to Da Nang, Vietnam from Sydney on 2026-12-25'],
+    ['Flight home', 'One way flights to Sydney from Hoi An, Vietnam on 2026-12-29'],
+  ]);
+  expect(q(flightsUrl({ from: '', firstStop: STOPS[0], lastStop: STOPS[0] }))).toBe('Flights to Da Nang, Vietnam');
+  expect(q(flightsUrl({ from: 'Sydney', firstStop: STOPS[0], lastStop: STOPS[0], startDate: '2026-12-25', endDate: '2026-12-29' })))
+    .toBe('Flights to Da Nang, Vietnam from Sydney on 2026-12-25 through 2026-12-29');
+  expect(q(flightLinks({ from: '', firstStop: STOPS[0], lastStop: STOPS[1], endDate: '2026-12-29' })[1].url)).toBe('One way flights from Hoi An, Vietnam on 2026-12-29');
 });
 
 test('flights use the route\'s checked airports over town names (Dec 31 2026: Sapa has no airport)', () => {
   const q = (u) => new URL(u).searchParams.get('q');
-  expect(q(flightsUrl({ from: 'Sydney', firstStop: STOPS[0], lastStop: STOPS[1], startDate: '2026-12-25', endDate: '2026-12-29', toAirport: 'DAD', homeAirport: 'HUI' })))
-    .toBe('flights from Sydney to DAD on 2026-12-25 returning from HUI on 2026-12-29');
-  // same airport both ways → a plain return
-  expect(q(flightsUrl({ from: 'Sydney', firstStop: STOPS[0], lastStop: STOPS[1], toAirport: 'DAD', homeAirport: 'DAD' }))).toBe('flights from Sydney to DAD return');
+  const links = flightLinks({ from: 'Sydney', firstStop: STOPS[0], lastStop: STOPS[1], startDate: '2026-12-25', endDate: '2026-12-29', toAirport: 'DAD', homeAirport: 'HUI' });
+  expect(links.map((l) => q(l.url))).toEqual(['One way flights to DAD from Sydney on 2026-12-25', 'One way flights to Sydney from HUI on 2026-12-29']);
+  // same airport both ways → one round trip, even though the towns differ
+  expect(q(flightsUrl({ from: 'Sydney', firstStop: STOPS[0], lastStop: STOPS[1], toAirport: 'DAD', homeAirport: 'DAD' }))).toBe('Flights to DAD from Sydney');
 });
 
 test('"already booked" hides the suggestions', () => {

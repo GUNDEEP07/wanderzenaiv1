@@ -55,9 +55,10 @@ test('bracketed stop names: stays search the area, flights the city', () => {
 
 test('trip-page flights link has a home city and a return date', () => {
   render(<BookingChecklist tripId="t2" itinerary={itinerary} travelDate="2026-12-01" from="Sydney" />);
-  const q = new URL(screen.getByRole('link', { name: 'Flights' }).getAttribute('href')).searchParams.get('q');
-  // 9 days from 1 Dec → home on 9 Dec
-  expect(q).toBe('flights from Sydney to Hanoi, Vietnam on 2026-12-01 returning from Hoi An, Vietnam on 2026-12-09');
+  const q = (name) => new URL(screen.getByRole('link', { name }).getAttribute('href')).searchParams.get('q');
+  // 9 days from 1 Dec → home on 9 Dec; no airports on this route, so the towns (one way each)
+  expect(q('Flight there')).toBe('One way flights to Hanoi, Vietnam from Sydney on 2026-12-01');
+  expect(q('Flight home')).toBe('One way flights to Sydney from Hoi An, Vietnam on 2026-12-09');
   const stays = screen.getAllByRole('link', { name: 'Stays' }).map((a) => new URL(a.getAttribute('href')).searchParams.get('ss'));
   expect(stays[1]).toBe('Sapa, Vietnam');
 });
@@ -69,6 +70,7 @@ test('flights: into the arrival airport and home from the last stop\'s airport, 
   };
   render(<BookingChecklist tripId="t9" itinerary={withAirports} travelDate="2026-12-01" from="Sydney" />);
   expect(screen.getByText('Flights', { selector: 'strong' }).parentElement).toHaveTextContent('into Noi Bai International Airport (HAN), home from Da Nang International Airport (DAD)');
-  const q = new URL(screen.getByRole('link', { name: 'Flights' }).href).searchParams.get('q');
-  expect(q).toBe('flights from Sydney to HAN on 2026-12-01 returning from DAD on 2026-12-09');
+  const q = (name) => new URL(screen.getByRole('link', { name }).href).searchParams.get('q');
+  expect(q('Flight there')).toBe('One way flights to HAN from Sydney on 2026-12-01');
+  expect(q('Flight home')).toBe('One way flights to Sydney from DAD on 2026-12-09');
 });
