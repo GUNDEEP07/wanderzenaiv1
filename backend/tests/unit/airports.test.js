@@ -152,3 +152,27 @@ test('airportHours: Google\'s time unless it is wildly over our estimate (island
   assert.equal(airports.airportHours({ driveMin: null, transitMin: 90 }), 1.5);
   assert.equal(airports.airportHours({ hours: 2 }), 2);
 });
+
+test('checkStopAirport: closed, old and planned airports never win (live Dec 31: Luang Prabang, Sapa)', async () => {
+  const LP = { name: 'Luang Prabang', country: 'Laos', lat: 19.89, lng: 102.13 };
+  const searchText = async () => [
+    { ...place(1, 'Old Luang Prabang Airport', 19.9, 102.14) },
+    { ...place(2, 'Dự án Cảng hàng không Sapa', 19.88, 102.12) },
+    { ...place(3, 'Closed Field Airport', 19.89, 102.13), status: 'CLOSED_PERMANENTLY' },
+    { ...place(4, 'Luang Prabang International Airport', 19.9, 102.16, ['international_airport', 'airport']) },
+    { ...place(5, 'Udomxai Airport', 20.68, 101.99) },
+  ];
+  const r = await airports.checkStopAirport(LP, null, { searchText });
+  assert.equal(r.best.name, 'Luang Prabang International Airport');
+  assert.deepEqual(r.others.map((o) => o.name), ['Udomxai Airport']);
+});
+
+test('checkStopAirport: an international airport beats a slightly nearer domestic one, not a far one', async () => {
+  const searchText = async () => [
+    place(1, 'Small Domestic Airport', 15.9, 108.35),
+    place(2, 'Big International Airport', 16.2, 108.2, ['international_airport', 'airport']),
+  ];
+  assert.equal((await airports.checkStopAirport(HOI_AN, null, { searchText })).best.name, 'Big International Airport');
+  const far = async () => [place(1, 'Small Domestic Airport', 15.9, 108.35), place(2, 'Far International Airport', 17.5, 107, ['international_airport'])];
+  assert.equal((await airports.checkStopAirport(HOI_AN, null, { searchText: far })).best.name, 'Small Domestic Airport');
+});

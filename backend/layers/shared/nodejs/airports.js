@@ -26,6 +26,13 @@ const MAX_KM = 400;
 const FAR_HOURS = 3;
 /** Google "airports" that don't have passenger flights. */
 const NOT_PASSENGER_RE = /airstrip|airfield|heliport|helipad|helicopter|military|air ?base|air force|aero ?club|flying club|flying school|gliding|glider|seaplane base|skydiv|ultralight|cargo/i;
+/**
+ * Airports that aren't open (live test Dec 31 2026: "Old Luang Prabang Airport" beat the real one
+ * 2 km further; Sapa's offered "Dự án Cảng hàng không Sapa" — the airport PROJECT).
+ */
+const NOT_OPEN_RE = /\b(old|former|disused|abandoned|defunct|proposed|planned|future)\b|under construction|\bproject\b|dự án|du an/i;
+/** Within this many extra km, an international airport beats a nearer one (more flights home). */
+const INTL_BONUS_KM = 60;
 
 const str = (v, max) => {
   if (typeof v !== 'string') return null;
@@ -161,9 +168,13 @@ const KM = (a, b) => {
 const isPassengerAirport = (p) => !!p && !!p.location
   && (p.types || []).some((t) => t === 'airport' || t === 'international_airport')
   && !NOT_PASSENGER_RE.test(p.name || '')
+  && !NOT_OPEN_RE.test(p.name || '')
+  && !['CLOSED_PERMANENTLY', 'CLOSED_TEMPORARILY'].includes(p.status)
   && !['airstrip', 'heliport'].includes(p.primaryType);
 
-const AIRPORT_FIELDS = ['places.id', 'places.displayName', 'places.location', 'places.types', 'places.primaryType'];
+const isInternational = (p) => (p.types || []).includes('international_airport') || /international/i.test(p.name || '');
+
+const AIRPORT_FIELDS = ['places.id', 'places.displayName', 'places.location', 'places.types', 'places.primaryType', 'places.businessStatus'];
 
 /**
  * Check one stop's airport on Google Places. Live only: the result goes to the browser, never to
@@ -189,7 +200,8 @@ async function checkStopAirport(stop, hint, { searchText, legTimes = null } = {}
     searchText(`airport near ${place}`, { fields: AIRPORT_FIELDS, pageSize: 8, bias, includedType: 'airport' }).catch(() => []),
   ]);
   const hinted = usable(fromHint)[0] || null;
-  const byDistance = usable(nearby).sort((a, b) => near(a) - near(b));
+  const rank = (p) => near(p) - (isInternational(p) ? INTL_BONUS_KM : 0);
+  const byDistance = usable(nearby).sort((a, b) => rank(a) - rank(b));
   const seen = new Set();
   const list = [];
   for (const p of [hinted, ...byDistance].filter(Boolean)) {
