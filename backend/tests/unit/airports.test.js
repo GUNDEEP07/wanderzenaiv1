@@ -230,3 +230,24 @@ test('checkStopAirport: no airline airport in the first search → one more sear
   await airports.checkStopAirport(HOI_AN, null, { searchText: async (q) => { queries.push(q); return [place(1, 'Da Nang International Airport', 16.05, 108.2)]; } });
   assert.equal(queries.length, 1);
 });
+
+test('flight time slots: Day 1 and the last day follow when they land and when the flight leaves', () => {
+  const route = sanitizeRoute({ bases: [
+    { name: 'Hanoi', days: 3, airport: { code: 'HAN', name: 'Noi Bai International Airport', hours: 1 } },
+    { name: 'Hoi An', days: 3, airport: { code: 'DAD', name: 'Da Nang International Airport', hours: 0.75 } },
+  ] }, 6);
+  const late = airports.airportPromptText(route, [1], 6, {}, { arrive: 'late' });
+  assert.match(late, /They land late at night \(after 21:00\)/);
+  assert.match(late, /only the transfer and check-in — no dinner plans, no activities/);
+  const evening = airports.airportPromptText(route, [1], 6, {}, { arrive: 'evening' });
+  assert.match(evening, /Nothing in the morning or afternoon/);
+  const early = airports.airportPromptText(route, [6], 6, {}, { depart: 'morning' });
+  assert.match(early, /The flight home leaves in the morning \(before 12:00\)/);
+  assert.match(early, /Put the farewell experiences on the day before/);
+  const eveningOut = airports.airportPromptText(route, [6], 6, {}, { depart: 'evening' });
+  assert.match(eveningOut, /a full relaxed morning/);
+  // no slots → the old wording
+  assert.match(airports.airportPromptText(route, [1], 6), /keep it light/);
+  assert.deepEqual(airports.sanitizeFlightTimes({ arrive: 'late', depart: 'noon' }), { arrive: 'late', depart: null });
+  assert.equal(airports.sanitizeFlightTimes({ arrive: 'x' }), null);
+});

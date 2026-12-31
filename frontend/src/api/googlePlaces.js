@@ -9,9 +9,11 @@ const API_URL = import.meta.env.VITE_API_URL;
 const cache = new Map();
 export function _clearGoogleIdeas() { cache.clear(); }
 
-export function fetchGoogleIdeas(stop) {
+export function fetchGoogleIdeas(stop, diet = []) {
   const params = new URLSearchParams({ name: stop.name || '' });
   if (stop.country) params.set('country', stop.country);
+  // Food rules (Dec 31 2026): food ideas that fit ("halal cafes and restaurants…").
+  if (Array.isArray(diet) && diet.length) params.set('diet', diet.join(','));
   if (Number.isFinite(stop.lat) && Number.isFinite(stop.lng)) {
     params.set('lat', stop.lat.toFixed(4));
     params.set('lng', stop.lng.toFixed(4));

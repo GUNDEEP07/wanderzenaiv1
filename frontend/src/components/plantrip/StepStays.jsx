@@ -73,6 +73,48 @@ export function flightLinks({ from, firstStop, lastStop, startDate, endDate, toA
 /** The first flight search (kept for callers that show one link). */
 export const flightsUrl = (args) => flightLinks(args)[0].url;
 
+/**
+ * When they land and when the flight home leaves (Dec 31 2026, Gundeep chose time slots here).
+ * Keys match backend airports.js SLOTS; the itinerary plans Day 1 and the last day around them.
+ */
+export const FLIGHT_SLOTS = [
+  { key: 'morning', label: 'Morning', sub: 'before 12' },
+  { key: 'afternoon', label: 'Afternoon', sub: '12–5 pm' },
+  { key: 'evening', label: 'Evening', sub: '5–9 pm' },
+  { key: 'late', label: 'Late night', sub: 'after 9 pm' },
+];
+const slotStyle = (on) => ({
+  minHeight: 44, padding: '6px 10px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'center',
+  border: `1px solid ${on ? '#00d4aa' : 'rgba(255,255,255,0.15)'}`, background: on ? 'rgba(0,212,170,0.12)' : 'rgba(255,255,255,0.03)',
+  color: on ? '#00d4aa' : '#fff', fontWeight: on ? 800 : 600, fontSize: 13, lineHeight: 1.2,
+});
+function SlotRow({ label, value, onPick }) {
+  return (
+    <div role="group" aria-label={label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <span style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,0.8)' }}>{label} <span style={{ fontWeight: 500, color: 'rgba(255,255,255,0.55)' }}>· optional</span></span>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+        {FLIGHT_SLOTS.map((t) => (
+          <button type="button" key={t.key} aria-pressed={value === t.key} style={slotStyle(value === t.key)}
+            onClick={() => onPick(value === t.key ? null : t.key)}>
+            {t.label}<span style={{ display: 'block', fontSize: 11, fontWeight: 500, opacity: 0.75 }}>{t.sub}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+export function FlightTimes({ value, onChange }) {
+  const v = value || {};
+  const set = (k) => (slot) => onChange?.({ ...v, [k]: slot });
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 4 }}>
+      <SlotRow label="You land" value={v.arrive || null} onPick={set('arrive')} />
+      <SlotRow label="Your flight home leaves" value={v.depart || null} onPick={set('depart')} />
+      <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>We plan your first and last days around these. Local time.</span>
+    </div>
+  );
+}
+
 const s = {
   card: { background: '#111827', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 16, padding: 16, display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 },
   head: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' },
@@ -130,6 +172,7 @@ export default function StepStays({
   stops, startDate, endDate, days, adults = 2, kids = 0, origin = '', onOrigin, alreadyBooked, onAlreadyBooked,
   travelStyles = [], currency = '', budget = '', budgetScope = 'full-trip',
   stayChoices = {}, onStayChoice, flightChoice = 'cheapest', onFlightChoice, route = null,
+  flightTimes = null, onFlightTimes,
 }) {
   const air = useFlightAirports(route);
   const plan = stayPlan(stops, startDate, days);
@@ -180,12 +223,17 @@ export default function StepStays({
         I've already booked flights and stays
       </label>
 
-      {alreadyBooked ? (
+      {alreadyBooked ? (<>
         <p style={s.note}>Great — we'll plan the days around your bookings. You can mention where you're staying in the last step.</p>
-      ) : (
+        <section style={s.card} aria-label="Flight times">
+          <h2 style={s.h2}>Your flights</h2>
+          <FlightTimes value={flightTimes} onChange={onFlightTimes} />
+        </section>
+      </>) : (
         <>
           <section style={s.card} aria-label="Flights">
             <h2 style={s.h2}>Flights</h2>
+            <FlightTimes value={flightTimes} onChange={onFlightTimes} />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 8 }}>
               <label style={s.label}>From
                 <input type="text" style={s.input} value={origin} onChange={e => onOrigin(e.target.value)} placeholder="Your city" maxLength={80} />

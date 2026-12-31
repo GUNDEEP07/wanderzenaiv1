@@ -47,6 +47,33 @@ const lambda = new LambdaClient({ region: process.env.AWS_REGION || 'ap-southeas
 
 const { richText, plainText, escapeHtml } = require('./rich-text');
 
+/**
+ * "Eating with your food rules" (Dec 31 2026): the traveller's food rules, the local phrase and the
+ * watch-outs the generator wrote (diet.js). '' when the trip has no food rules.
+ */
+function foodSection(itinerary) {
+  const rules = Array.isArray(itinerary?.diet) ? itinerary.diet : [];
+  const t = itinerary?.foodTips || null;
+  if (!rules.length && !t) return '';
+  const { dietLabel } = require('/opt/nodejs/diet');
+  const items = (list) => (Array.isArray(list) ? list : []).map((x) => `
+      <div class="tip-item"><span class="tip-arrow"></span><span>${escapeHtml(x)}</span></div>`).join('');
+  return `
+  <div class="tips-grid">
+    <div class="tips-section">
+      <div class="section-heading">Eating with your food rules</div>
+      ${rules.length ? `<div class="tip-item"><span>${escapeHtml(dietLabel(rules))} — every meal in this plan fits. Always ask: ingredients hide in stocks and sauces.</span></div>` : ''}
+      ${t?.phrase ? `<div class="tip-item"><span><strong>Say:</strong> ${escapeHtml(t.phrase)}${t.pronunciation ? ` (${escapeHtml(t.pronunciation)})` : ''}${t.meaning ? ` — ${escapeHtml(t.meaning)}` : ''}</span></div>` : ''}
+      ${items(t?.watchFor)}
+    </div>
+    ${t?.easyFinds?.length ? `
+    <div class="tips-section">
+      <div class="section-heading">Easy finds</div>
+      ${items(t.easyFinds)}
+    </div>` : ''}
+  </div>`;
+}
+
 // Claude text (activity notes, tips, hidden gems) → safe HTML; markdown map links become a small pin.
 const sanitize = (text) => richText(text);
 
@@ -483,6 +510,8 @@ a { color:var(--teal); text-decoration:none; }
   ${lockedSection(itinerary, unlockUrl)}
 
   ${budgetTable(itinerary.locked ? { days: (itinerary.days || []).filter(d => !d.locked) } : itinerary, currencySymbol)}
+
+  ${foodSection(itinerary)}
 
   <!-- Tips + Avoid -->
   <div class="tips-grid">

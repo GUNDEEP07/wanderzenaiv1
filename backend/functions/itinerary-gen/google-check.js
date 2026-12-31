@@ -16,6 +16,7 @@
  */
 
 const gp = require('/opt/nodejs/google-places');
+const diet = require('/opt/nodejs/diet');
 
 const PERIODS = ['morningActivity', 'afternoonActivity', 'eveningActivity'];
 const CONCURRENCY = 6;
@@ -50,8 +51,8 @@ function kindOf(a, period) {
 }
 
 const SWAP_QUERY = {
-  cafe: (town) => `best local cafes in ${town}`,
-  food: (town) => `best local restaurants in ${town}`,
+  cafe: (town, word = '') => `best ${word ? `${word} friendly ` : 'local '}cafes in ${town}`,
+  food: (town, word = '') => `best ${word ? `${word} ` : 'local '}restaurants in ${town}`,
   nature: (town) => `scenic walks and nature spots near ${town}`,
   sight: (town) => `top things to do in ${town}`,
 };
@@ -81,9 +82,16 @@ async function pool(items, n, fn) {
 /**
  * @param itinerary { days: [...] } — changed in place
  * @param opts.townOf(day) → "Queenstown, New Zealand"; opts.biasOf(day) → { lat, lng } | null
+ * @param opts.foodRules the traveller's food rules (diet.js, Dec 31 2026): an eatery whose name or
+ *   type clashes is swapped (reason 'diet'), and swaps search for food that fits ("halal
+ *   restaurants in …") and never pick a clashing place. Name-based: a safety net, not a guarantee.
  * @returns summary { checked, ok, swapped: [{ day, from, to, reason }], unverified: [{ day, name, reason }] } | null
  */
-async function checkItineraryPlaces(itinerary, { townOf, biasOf = () => null, log = console, fetchImpl } = {}) {
+async function checkItineraryPlaces(itinerary, { townOf, biasOf = () => null, foodRules = [], log = console, fetchImpl } = {}) {
+  const rules = diet.sanitizeDiet(foodRules);
+  const word = diet.searchWord(rules);
+  // Google's servesVegetarianFood costs a higher tier: only asked for when it matters.
+  const swapFields = diet.wantsVegFlag(rules) ? [...gp.CHECK_FIELDS, 'places.servesVegetarianFood'] : gp.CHECK_FIELDS;
   if (!gp.enabled()) return null;
   const slots = slotsOf(itinerary?.days);
   // One lookup per (name, town); the same place on two days is checked once.
@@ -110,6 +118,11 @@ async function checkItineraryPlaces(itinerary, { townOf, biasOf = () => null, lo
   for (let i = 0; i < lookups.length; i += 1) {
     const l = lookups[i]; const r = results[i];
     if (!r) continue;
+    const kind0 = l.slots[0].kind;
+    if (r.ok && rules.length && (kind0 === 'cafe' || kind0 === 'food') && diet.conflicts(r.place, rules)) {
+      results[i] = { ...r, ok: false, reason: 'diet' };
+      continue;
+    }
     if (r.ok) {
       summary.ok += 1;
       usedIds.add(r.place.placeId);
@@ -134,10 +147,11 @@ async function checkItineraryPlaces(itinerary, { townOf, biasOf = () => null, lo
     }
     let pick = null;
     try {
-      const candidates = await gp.searchText(SWAP_QUERY[kind](l.town), {
-        fields: gp.CHECK_FIELDS, pageSize: 10, bias: l.bias && { ...l.bias, radiusM: 30000 }, fetchImpl,
+      const candidates = await gp.searchText(SWAP_QUERY[kind](l.town, eatery ? word : ''), {
+        fields: eatery ? swapFields : gp.CHECK_FIELDS, pageSize: 10, bias: l.bias && { ...l.bias, radiusM: 30000 }, fetchImpl,
       });
       pick = candidates.find((c) => gp.passesBar(c) && !usedIds.has(c.placeId) && !usedNames.has(c.name.toLowerCase())
+        && !(eatery && diet.conflicts(c, rules))
         && !/^(locality|administrative_area|country|political|lodging|hotel)/.test(c.primaryType || '')
         && (!l.bias || !c.location || gp.KM(l.bias, c.location) <= SWAP_RADIUS_KM)) || null;
     } catch (err) {
@@ -150,6 +164,8 @@ async function checkItineraryPlaces(itinerary, { townOf, biasOf = () => null, lo
         summary.swapped.push({ day: s.day.dayNumber, from: l.name, to: pick.name, reason: r.reason });
       } else {
         s.obj.unverified = true;
+        // No place that fits was found: keep it, but the trip page says to check it fits.
+        if (r.reason === 'diet') s.obj.foodRuleWarning = true;
         summary.unverified.push({ day: s.day.dayNumber, name: l.name, reason: r.reason });
       }
     }

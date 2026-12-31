@@ -71,6 +71,12 @@ function GoogleInfo({ info, date, timeLabel = '' }) {
  * One stop in the day: a tappable row that opens its details — why, insider tip, local
  * name (big, to show a driver), directions, and "Mark as done" (kept on this device).
  */
+/** The Google check couldn't find a place nearby that fits the food rules (diet.js), so this one stayed. */
+function FoodRuleWarning({ on }) {
+  if (!on) return null;
+  return <div role="note" style={{ color: '#ffb86b', fontSize: 13, lineHeight: 1.5 }}>⚠︎ This may not fit your food rules — check the menu or ask before you order.</div>;
+}
+
 export default function StopRow({ stop, base, destination, currency, isNext, done, onToggleDone, google = null, date = null }) {
   const [open, setOpen] = useState(isNext);
   const [showLocal, setShowLocal] = useState(false);
@@ -99,6 +105,7 @@ export default function StopRow({ stop, base, destination, currency, isNext, don
           {stop.kind === 'activity' && (
             <>
               {act.location && <div style={s.place}>{act.location}{act.localName ? ` · ${act.localName}` : ''}</div>}
+              <FoodRuleWarning on={act.foodRuleWarning} />
               <GoogleInfo info={google} date={date} timeLabel={stop.timeLabel} />
               {act.why && <p style={s.why}>{plainText(act.why)}</p>}
               {act.insiderTip && <div style={s.tip}><strong>Insider tip:</strong> {plainText(act.insiderTip)}</div>}
@@ -119,6 +126,7 @@ export default function StopRow({ stop, base, destination, currency, isNext, don
           )}
           {stop.kind === 'eat' && (
             <>
+              <FoodRuleWarning on={stop.eats?.foodRuleWarning} />
               <GoogleInfo info={google} date={date} />
               {stop.eats?.dish && <p style={s.why}>Order: <strong>{stop.eats.dish}</strong></p>}
               {stop.eats?.vibe && <p style={{ ...s.why, color: 'rgba(255,255,255,0.7)' }}>{stop.eats.vibe}</p>}

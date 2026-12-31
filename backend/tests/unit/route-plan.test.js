@@ -153,7 +153,7 @@ test('buildRouteOptionsPrompt carries the trip length, stop cap, kids, travel-ti
 });
 
 test('sanitizePrefs: sensible defaults, bounds, no overnight with under-6s', () => {
-  assert.deepEqual(rp.sanitizePrefs(null), { adults: 2, kids: [], transferComfort: 'medium', overnightOk: false, notes: null });
+  assert.deepEqual(rp.sanitizePrefs(null), { adults: 2, kids: [], transferComfort: 'medium', overnightOk: false, notes: null, diet: [], dietNotes: null });
   const p = rp.sanitizePrefs({ adults: 40, kids: [3, 'x', 25, 7.6, -1], transferComfort: 'teleport', overnightOk: true, notes: '  see   rice terraces ' });
   assert.equal(p.adults, 2); // out of range → default
   assert.deepEqual(p.kids, [3, 7]);

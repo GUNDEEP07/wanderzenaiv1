@@ -12,7 +12,9 @@ const act = (v, t) => ({ time: t, activity: `Walk the lanes near ${v}`, location
 const day = (n, base) => ({ dayNumber: n, theme: `Slow day ${n} in ${base}`, base, morningActivity: act('Tra Que village', '7:30'), afternoonActivity: act('An Bang beach', '14:00'), eveningActivity: act('Old town lanterns', '18:30'), hiddenGem: 'A tiny coffee shop behind the market', dailyCost: 45, localEats: { name: 'Cao lau stall', dish: 'cao lau', cost: 4, vibe: 'busy, local' } });
 // Real generator output (Nov 2026 Vietnam trip): markdown map links whose URLs contain parentheses.
 const MARBLE = '[View on map](https://maps.google.com/?q=Marble%20Mountain%20(Ng%C5%A9%20H%C3%A0nh%20S%C6%A1n)%2C%20%C4%90%C3%A0%20N%E1%BA%B5ng%2C%20VN)';
-const itinerary = { title: 'Coast, Lanterns and Imperial Rivers', summary: `Climb Marble Mountain (Ngũ Hành Sơn) ${MARBLE} before the tour buses arrive.`, practicalTips: [`Go early to Marble Mountain ${MARBLE}.`], avoidList: ['Tour-bus hours at https://example.com/x'], days: [day(1, 'Hoi An'), day(2, 'Hoi An'), day(3, 'Hue')], totalEstimatedCost: 135 };
+const itinerary = { title: 'Coast, Lanterns and Imperial Rivers', summary: `Climb Marble Mountain (Ngũ Hành Sơn) ${MARBLE} before the tour buses arrive.`, practicalTips: [`Go early to Marble Mountain ${MARBLE}.`], avoidList: ['Tour-bus hours at https://example.com/x'], days: [day(1, 'Hoi An'), day(2, 'Hoi An'), day(3, 'Hue')], totalEstimatedCost: 135,
+  // Food rules (Dec 31 2026): the PDF's food section, with Vietnamese script and something to escape.
+  diet: ['no_pork', 'no_beef'], foodTips: { phrase: 'Không thịt bò, không thịt heo', pronunciation: 'kohng tit baw, kohng tit hay-oh', meaning: 'No beef, no pork', watchFor: ['Pho broth is often beef bones <b>'], easyFinds: ['Chicken pho (phở gà)'] } };
 const submission = { destination: 'Vietnam', days: 3, budget: 2000, currency: 'AUD', travelStyle: ['Nature'], travelPace: 'relaxed', travelerType: 'Couple' };
 
 (async () => {
@@ -28,6 +30,7 @@ const submission = { destination: 'Vietnam', days: 3, budget: 2000, currency: 'A
     const hrefs = await page.$$eval('a.activity-map', as => as.map(a => decodeURIComponent(a.href)));
     check('each activity map link searches for that place, not just the country', hrefs.length === 9 && hrefs.every(h => /Tra Que|An Bang|Old town lanterns/.test(h)), hrefs[0]);
     check('inline map links keep their whole URL', (await page.$$eval('a.map-pin', as => as.map(a => a.href))).some(h => h.includes('%20VN')));
+    check('the food section prints the rules, the Vietnamese phrase and escapes markup', ['Eating with your food rules', 'No pork · No beef — every meal in this plan fits', 'Không thịt bò, không thịt heo', 'Pho broth is often beef bones <b>', 'Chicken pho (phở gà)'].every(x => text.toLowerCase().includes(x.toLowerCase())), (text.match(/Eating with[\s\S]{0,300}/i) || ['(no food section)'])[0]);
     check('the itinerary HTML has every day', ['Slow day 1 in Hoi An', 'Slow day 3 in Hue', 'Cao lau stall'].every(s => text.includes(s)));
     const pdf = Buffer.from(await page.pdf({ format: 'A4', printBackground: true, ...PDF_PAGE_OPTIONS }));
     const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;

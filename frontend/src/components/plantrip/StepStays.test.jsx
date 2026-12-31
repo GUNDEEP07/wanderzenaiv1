@@ -137,3 +137,18 @@ describe('estimated cost', () => {
     expect(within(screen.getByRole('region', { name: 'Estimated trip cost' })).getByRole('alert')).toHaveTextContent('could use all of your A$2,000 budget');
   });
 });
+
+test('flight times: tap when you land and when you fly home (also when already booked); tap again to clear', () => {
+  const onFlightTimes = jest.fn();
+  const { rerender } = render(<StepStays stops={STOPS} startDate="2026-12-25" days={5} onOrigin={jest.fn()} onAlreadyBooked={jest.fn()} flightTimes={null} onFlightTimes={onFlightTimes} />);
+  const land = screen.getByRole('group', { name: 'You land' });
+  fireEvent.click(within(land).getByRole('button', { name: /Late night/ }));
+  expect(onFlightTimes).toHaveBeenLastCalledWith({ arrive: 'late' });
+  rerender(<StepStays stops={STOPS} startDate="2026-12-25" days={5} alreadyBooked onOrigin={jest.fn()} onAlreadyBooked={jest.fn()} flightTimes={{ arrive: 'late' }} onFlightTimes={onFlightTimes} />);
+  const land2 = screen.getByRole('group', { name: 'You land' });
+  expect(within(land2).getByRole('button', { name: /Late night/ })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(within(land2).getByRole('button', { name: /Late night/ }));
+  expect(onFlightTimes).toHaveBeenLastCalledWith({ arrive: null });
+  fireEvent.click(within(screen.getByRole('group', { name: 'Your flight home leaves' })).getByRole('button', { name: /Morning/ }));
+  expect(onFlightTimes).toHaveBeenLastCalledWith({ arrive: 'late', depart: 'morning' });
+});

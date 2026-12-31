@@ -9,7 +9,8 @@ global.fetch = async (url, opts) => {
   const body = JSON.parse(opts.body); const prompt = body.messages[0].content; prompts.push({ model: body.model, prompt, effort: body.output_config?.effort });
   let text;
   if (/Suggest ONE ROUTE/.test(prompt)) text = (global.failQuiet && /quieter/.test(prompt)) ? 'I cannot help' : routeReply;
-  else if (/overview section/.test(prompt)) text = JSON.stringify({ title: 'Japan slowly', summary: 's', accommodation: { recommendation: 'r' }, stays: [{ base: 'Takayama', type: 'ryokan', priceTier: 'mid', why: 'onsen' }], practicalTips: [], totalEstimatedCost: 3000, avoidList: [] });
+  else if (/overview section/.test(prompt)) text = JSON.stringify({ title: 'Japan slowly', summary: 's', accommodation: { recommendation: 'r' }, stays: [{ base: 'Takayama', type: 'ryokan', priceTier: 'mid', why: 'onsen' }], practicalTips: [], totalEstimatedCost: 3000, avoidList: [],
+    ...(/"foodTips"/.test(prompt) ? { foodTips: { phrase: '豚肉と牛肉は食べられません', pronunciation: 'buta-niku to gyu-niku wa taberaremasen', meaning: 'I can\'t eat pork or beef', watchFor: ['Ramen broth is often pork (tonkotsu)', '<script>x</script>'], easyFinds: ['Soba and udon with vegetable tempura'] } } : {}) });
   else { const nums = /Create days ([\d, ]+) of/.exec(prompt)[1].split(',').map(s => +s.trim());
     text = JSON.stringify({ days: nums.map(n => ({ dayNumber: n, theme: `D${n}`, morningActivity: { venueName: n === 6 ? 'Hida Folk Village' : `Spot ${n}` }, afternoonActivity: { venueName: n === 9 ? 'Omicho Market' : null }, eveningActivity: {}, hiddenGem: 'g', dailyCost: 1, localEats: {} })) }); }
   return { ok: true, status: 200, headers: new Map(), json: async () => ({ content: [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text }], usage: { input_tokens: 1, output_tokens: 1 }, stop_reason: 'end_turn' }) };
@@ -90,6 +91,26 @@ const route = { bases: [
   const row = (await db.query('select itinerary_data from itineraries where submission_id=$1', [id])).rows[0].itinerary_data;
   check('itinerary stores the route, stays, and tags each day with its base', row.route?.bases.length === 3 && row.stays?.[0]?.base === 'Takayama' && row.days[4].base === 'Takayama' && row.days[4].travelDay === true && row.days[0].travelDay === false);
   check('pick coverage clean', row.pickCoverage?.missing.length === 0 && row.pickCoverage?.wrongDay.length === 0, JSON.stringify(row.pickCoverage));
+  check('no food rules → no FOOD RULES block, no foodTips asked or stored', !prompts.some(p => /FOOD RULES/.test(p.prompt) || /"foodTips"/.test(p.prompt)) && !row.foodTips && !row.diet);
+
+  // 2b. Food rules + flight times (Dec 31 2026): every prompt follows them; Food tips are stored.
+  prompts.length = 0;
+  const id2 = 'wz_' + (n + 1).toString(36) + '_' + crypto.randomBytes(12).toString('base64url');
+  await db.query(`insert into submissions (id,email,destination,days,budget,currency,traveler_type,travel_style,plan,status,selected_venues)
+    values ($1,'route@example.com','Japan',10,3000,'AUD','Group of friends','["Nature"]','free','pending',$2)`,
+    [id2, JSON.stringify({ version: 2, interests: [], route, picks: [],
+      tripPrefs: { adults: 6, kids: [7], transferComfort: 'medium', diet: ['no_pork', 'no_beef', 'nonsense'], dietNotes: 'nut allergy' },
+      flights: { arrive: 'late', depart: 'morning' } })]);
+  quiet(); await gen.handler({ submissionId: id2, isPaid: false }, { getRemainingTimeInMillis: () => 900000 }); loud();
+  const meta2 = prompts.find(p => /overview section/.test(p.prompt)).prompt;
+  const batches2 = prompts.filter(p => /Create days/.test(p.prompt));
+  check('food rules reach the overview and every day batch (no pork, no beef, allergy caution)', [meta2, ...batches2.map(p => p.prompt)].every(t => /FOOD RULES — REQUIRED/.test(t) && /no pork, ham, bacon/.test(t) && /no beef or beef stock/.test(t) && /"nut allergy"\. If this mentions an allergy, never claim/.test(t)) && !/nonsense/.test(meta2));
+  check('the overview asks for the Food tips card', /"foodTips"/.test(meta2));
+  const d1 = batches2.find(p => /Create days 1(,|\s)/.test(p.prompt))?.prompt || '';
+  const d10 = batches2.find(p => /Create days[^\n]*\b10 of/.test(p.prompt))?.prompt || '';
+  check('Day 1 follows a late-night landing; the last day a morning flight home', /They land late at night \(after 21:00\)/.test(d1) && /only the transfer and check-in — no dinner plans/.test(d1) && /The flight home leaves in the morning/.test(d10) && /farewell experiences on the day before/.test(d10), `${d1.length} ${d10.length}`);
+  const row2 = (await db.query('select itinerary_data from itineraries where submission_id=$1', [id2])).rows[0].itinerary_data;
+  check('itinerary stores the food rules and clean Food tips', JSON.stringify(row2.diet) === '["no_pork","no_beef"]' && row2.foodTips?.phrase === '豚肉と牛肉は食べられません' && row2.foodTips.watchFor.length === 2 && !JSON.stringify(row2.foodTips).includes('<script'), JSON.stringify({ diet: row2.diet, tips: row2.foodTips }));
 
   // 3. Live progress (Nov 7): written by the generator, read by the owner only
   const prog = (await db.query('select progress from submissions where id=$1', [id])).rows[0].progress;

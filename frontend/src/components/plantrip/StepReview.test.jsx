@@ -82,3 +82,10 @@ test('no price table until Stripe prices load', async () => {
   await screen.findByTestId('signin-gate');
   expect(screen.queryByRole('table', { name: 'What you get' })).toBeNull();
 });
+
+test('shows the food rules and flight times the itinerary will follow', async () => {
+  render(<StepReview {...base} form={{ ...form, tripPrefs: { adults: 6, kids: [7], diet: ['no_pork', 'no_beef'], dietNotes: 'nut allergy' }, flightTimes: { arrive: 'late', depart: 'afternoon' } }} />);
+  expect(screen.getByText('Food: No pork · No beef · nut allergy')).toBeInTheDocument();
+  expect(screen.getByText('You land late at night · fly home in the afternoon')).toBeInTheDocument();
+  await screen.findByText(/Arrive/);
+});

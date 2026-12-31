@@ -167,6 +167,8 @@ export async function submitItinerary(formData) {
         ...(formData.selected_venues?.version === 2 ? formData.selected_venues : { version: 2, picks: [], interests: [] }),
         ...(formData.route ? { route: formData.route } : {}),
         ...(formData.tripPrefs ? { tripPrefs: formData.tripPrefs } : {}),
+        // When they land / fly home (Stays & flights step, Dec 31 2026).
+        ...(formData.flightTimes && (formData.flightTimes.arrive || formData.flightTimes.depart) ? { flights: formData.flightTimes } : {}),
       },
     }),
   });

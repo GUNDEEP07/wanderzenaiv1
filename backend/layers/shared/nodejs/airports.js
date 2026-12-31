@@ -111,6 +111,34 @@ function airportLabel(a) {
   return a.name || a.code || null;
 }
 
+/**
+ * When the traveller lands and when the flight home leaves (Dec 31 2026, Gundeep chose time slots on
+ * the Stays & flights step): selected_venues.flights = { arrive, depart }, each one of SLOTS or absent.
+ */
+const SLOTS = ['morning', 'afternoon', 'evening', 'late'];
+const SLOT_TEXT = { morning: 'in the morning (before 12:00)', afternoon: 'in the afternoon (12:00–17:00)', evening: 'in the evening (17:00–21:00)', late: 'late at night (after 21:00)' };
+function sanitizeFlightTimes(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const arrive = SLOTS.includes(raw.arrive) ? raw.arrive : null;
+  const depart = SLOTS.includes(raw.depart) ? raw.depart : null;
+  return arrive || depart ? { arrive, depart } : null;
+}
+
+/** What Day 1 holds for each landing slot. */
+const ARRIVE_PLAN = {
+  morning: 'After the transfer and dropping bags, plan a gentle full day near the stay (no long trips, a rest is fine).',
+  afternoon: 'Nothing in the morning (they are travelling): the afternoon is the transfer and check-in, then an easy late-afternoon walk and dinner near the stay.',
+  evening: 'Nothing in the morning or afternoon (they are travelling — say so in those two slots, no places): the evening is the transfer, check-in and a simple dinner near the stay.',
+  late: 'They are travelling all day: morning and afternoon say so (no places), and the evening is only the transfer and check-in — no dinner plans, no activities. Put the first real experiences on Day 2.',
+};
+/** What the last day holds for each departure slot. */
+const DEPART_PLAN = {
+  morning: 'The flight leaves in the morning: the day is breakfast if there is time, then leaving for the airport — no activities (say so in the afternoon and evening slots, no places). Put the farewell experiences on the day before.',
+  afternoon: 'The flight leaves in the afternoon: only breakfast and a short walk near the stay, then leave by late morning; afternoon and evening are the journey (no places).',
+  evening: 'The flight leaves in the evening: a full relaxed morning and an easy early afternoon near the stay or on the way, then leave for the airport; the evening is the journey (no places).',
+  late: 'The flight leaves late at night: plan a nearly full day, ending with dinner near the airport or the stay before the transfer.',
+};
+
 const hoursText = (h) => {
   if (!(h > 0)) return '';
   if (h < 1) return `~${Math.max(15, Math.round(h * 60 / 5) * 5)} min`;
@@ -127,33 +155,41 @@ const hoursText = (h) => {
  * @param {number[]} dayNumbers the days this prompt writes
  * @param {number} totalDays
  * @param {{ arrive?: object, depart?: object }} [live] names/hours looked up live for this prompt only
+ * @param {{ arrive?: string|null, depart?: string|null }|null} [times] sanitizeFlightTimes() slots
  */
-function airportPromptText(route, dayNumbers, totalDays, live = {}) {
+function airportPromptText(route, dayNumbers, totalDays, live = {}, times = null) {
   if (!Array.isArray(dayNumbers) || !(totalDays >= 1)) return '';
   const { arrive, depart, first, last } = routeAirports(route);
   const a = live.arrive ? { ...arrive, ...live.arrive } : arrive;
   const d = live.depart ? { ...depart, ...live.depart } : depart;
+  const t = sanitizeFlightTimes(times) || {};
   const lines = [];
   if (dayNumbers.includes(1) && first) {
     const where = airportLabel(a);
+    const lands = t.arrive ? ` They land ${SLOT_TEXT[t.arrive]}.` : '';
     if (where) {
       const far = a.hours > FAR_HOURS;
-      lines.push(`- Day 1 (ARRIVAL): the traveller flies into ${where}${a.hours ? `, ${hoursText(a.hours)} from ${first.name}` : ''}. Start the day with the transfer from the airport and check-in. ${far
-        ? 'The journey takes most of the day: plan only a meal and a short walk near the stay.'
-        : 'Then keep it light: one easy walk, café or meal near the stay — no early-morning or far-away plans.'}`);
+      lines.push(`- Day 1 (ARRIVAL): the traveller flies into ${where}${a.hours ? `, ${hoursText(a.hours)} from ${first.name}` : ''}.${lands} Start with the transfer from the airport and check-in. ${t.arrive
+        ? `${ARRIVE_PLAN[t.arrive]}${far && t.arrive === 'morning' ? ' The transfer is long, so keep the rest of the day near the stay.' : ''}`
+        : far
+          ? 'The journey takes most of the day: plan only a meal and a short walk near the stay.'
+          : 'Then keep it light: one easy walk, café or meal near the stay — no early-morning or far-away plans.'}`);
     } else {
-      lines.push(`- Day 1 (ARRIVAL): the traveller arrives today. Start with getting to ${first.name} and checking in, then keep it light.`);
+      lines.push(`- Day 1 (ARRIVAL): the traveller arrives today.${lands} Start with getting to ${first.name} and checking in. ${t.arrive ? ARRIVE_PLAN[t.arrive] : 'Then keep it light.'}`);
     }
   }
   if (dayNumbers.includes(totalDays) && last) {
     const where = airportLabel(d);
+    const leaves = t.depart ? ` The flight home leaves ${SLOT_TEXT[t.depart]}.` : '';
     if (where) {
       const far = d.hours > FAR_HOURS;
-      lines.push(`- Day ${totalDays} (DEPARTURE): the traveller flies home from ${where}${d.hours ? `, ${hoursText(d.hours)} from ${last.name}` : ''}. End the day with check-out and the transfer to the airport, arriving 3 h before an international flight (2 h for a domestic one). ${far
-        ? 'It is far, so the day is mostly the journey: breakfast, then leave — at most one short stop on the way.'
-        : `Only a relaxed morning near ${last.name} or on the way to the airport; nothing after early afternoon, and say when to leave for the airport.`}`);
+      lines.push(`- Day ${totalDays} (DEPARTURE): the traveller flies home from ${where}${d.hours ? `, ${hoursText(d.hours)} from ${last.name}` : ''}.${leaves} End with check-out and the transfer to the airport, arriving 3 h before an international flight (2 h for a domestic one), and say when to leave. ${t.depart
+        ? `${DEPART_PLAN[t.depart]}${far ? ' The airport is far: count the transfer time when saying when to leave.' : ''}`
+        : far
+          ? 'It is far, so the day is mostly the journey: breakfast, then leave — at most one short stop on the way.'
+          : `Only a relaxed morning near ${last.name} or on the way to the airport; nothing after early afternoon.`}`);
     } else {
-      lines.push(`- Day ${totalDays} (DEPARTURE): the traveller leaves today. Keep only a relaxed morning near ${last.name}, then leave plenty of time to get to the airport (3 h before an international flight); say when to leave.`);
+      lines.push(`- Day ${totalDays} (DEPARTURE): the traveller leaves today.${leaves} ${t.depart ? DEPART_PLAN[t.depart] : `Keep only a relaxed morning near ${last.name}, then leave plenty of time to get to the airport (3 h before an international flight)`}; say when to leave.`);
     }
   }
   if (!lines.length) return '';
@@ -269,7 +305,7 @@ function airportHours(a) {
 }
 
 module.exports = {
-  MAX_KM, FAR_HOURS, NOT_PASSENGER_RE, ROUTE_AIRPORT_RULE,
+  MAX_KM, FAR_HOURS, NOT_PASSENGER_RE, ROUTE_AIRPORT_RULE, SLOTS, sanitizeFlightTimes,
   sanitizeHint, sanitizeChoice, sanitizeAirports, routeAirports, airportLabel, airportPromptText,
   checkStopAirport, isPassengerAirport, airportHours, hoursText,
 };

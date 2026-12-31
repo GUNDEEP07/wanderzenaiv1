@@ -24,6 +24,7 @@ const {
 const googleRoutes = require('/opt/nodejs/google-routes');
 const googlePlacesApi = require('/opt/nodejs/google-places');
 const airports = require('/opt/nodejs/airports');
+const diet = require('/opt/nodejs/diet');
 
 /**
  * Real travel times between the route's bases (Google Routes, drive + transit) as prompt lines.
@@ -211,6 +212,9 @@ async function mapLimit(items, limit, fn) {
   return results;
 }
 
+/** The traveller picked food rules (diet.js) — the overview then also writes the Food tips card. */
+const hasFoodRules = (picksPlan) => diet.sanitizeDiet(picksPlan?.prefs?.diet).length > 0;
+
 // ─── GENERATE META (title, summary, accommodation, tips) ────────────────────
 // Step 3 picks arrive as submission.picksPlan (see shared selected-venues.js).
 const generateMeta = async (submission, currencySymbol, submissionId, fsTips = null) => {
@@ -235,9 +239,11 @@ ${fsTips}
 For each venue mentioned: include the venue name exactly as given (put it in "location"). Do NOT write URLs or markdown links anywhere in the text; the app adds map links itself.` : ''}${venuesContext}${formatRouteOverview(picksPlan?.route)}${picksPlan?.googleLegsText || ''}${formatPrefsForItinerary(picksPlan?.prefs)}
 
 Return ONLY this JSON (no extra text):
-${picksPlan?.route ? META_SCHEMA_WITH_STAYS : META_SCHEMA}`;
+${picksPlan?.route ? META_SCHEMA_WITH_STAYS : META_SCHEMA}${hasFoodRules(picksPlan) ? `
+Also include this field in the same JSON object (the traveller's food rules above, for ${destination}):
+${diet.FOOD_TIPS_SCHEMA}` : ''}`;
 
-  const { raw, usage } = await callClaude(SYSTEM_PROMPT, prompt, 1500, submissionId);
+  const { raw, usage } = await callClaude(SYSTEM_PROMPT, prompt, hasFoodRules(picksPlan) ? 1900 : 1500, submissionId);
 
   try {
     return { data: parseJSON(raw), usage };
@@ -283,7 +289,7 @@ Rules:
 - Costs in ${currency} (${currencySymbol})
 - localName: the place's name in the local language and script when it differs from "location" (so it can be shown to a driver); otherwise null
 - No URLs or markdown links in any field
-${fsTips ? `\n\nReal verified venues — when you reference any of these venues, set venueName to the EXACT name from this list:\n${fsTips}\n\nFor EVERY activity that references a verified venue above, set venueName to the exact venue name (e.g. "venueName":"Kiyomizu-dera Temple (清水寺)"). If the activity doesn't reference one of these venues, set venueName to null.` : ''}${formatRouteForDays(picksPlan?.route, dayNumbers)}${airports.airportPromptText(picksPlan?.route || { bases: [{ name: destination }] }, dayNumbers, totalDays, picksPlan?.airportLive || {})}${picksPlan?.googleLegsText || ''}${formatPrefsForItinerary(picksPlan?.prefs)}${venuesContext}${extraRules}
+${fsTips ? `\n\nReal verified venues — when you reference any of these venues, set venueName to the EXACT name from this list:\n${fsTips}\n\nFor EVERY activity that references a verified venue above, set venueName to the exact venue name (e.g. "venueName":"Kiyomizu-dera Temple (清水寺)"). If the activity doesn't reference one of these venues, set venueName to null.` : ''}${formatRouteForDays(picksPlan?.route, dayNumbers)}${airports.airportPromptText(picksPlan?.route || { bases: [{ name: destination }] }, dayNumbers, totalDays, picksPlan?.airportLive || {}, picksPlan?.flights || null)}${picksPlan?.googleLegsText || ''}${formatPrefsForItinerary(picksPlan?.prefs)}${venuesContext}${extraRules}
 
 Return ONLY a JSON object with a "days" array containing ${dayNumbers.length} day object(s):
 {
@@ -370,7 +376,7 @@ function buildDayLabel(travelDate, dayIndex) {
  * Google check (Nov 22 2026): every named place is looked up; closed, invented or under-the-bar
  * places are swapped for good ones nearby. Best-effort — never fails a generation.
  */
-async function googleCheck(itinerary, { route, destination, submissionId }) {
+async function googleCheck(itinerary, { route, destination, submissionId, foodRules = [] }) {
   const bases = route?.bases || [];
   const baseOf = (day) => bases.find((b) => b.name === day.base) || null;
   try {
@@ -381,6 +387,7 @@ async function googleCheck(itinerary, { route, destination, submissionId }) {
         const b = baseOf(day);
         return b && Number.isFinite(b.lat) && Number.isFinite(b.lng) ? { lat: b.lat, lng: b.lng } : null;
       },
+      foodRules,
       log,
     });
     if (summary) {
@@ -467,7 +474,7 @@ async function adjustOneDay({ adjustmentId, submissionId }, db) {
     if (planned) { day.base = planned.base.name; day.travelDay = planned.travelDay; }
     // Only when — the note stays in day_adjustments (owner only); share links show the trip.
     day.adjusted = { at: new Date().toISOString() };
-    await googleCheck({ days: [day] }, { route, destination: submission.destination, submissionId });
+    await googleCheck({ days: [day] }, { route, destination: submission.destination, submissionId, foodRules: submission.picksPlan?.prefs?.diet || [] });
     attachVenuesToItinerary({ days: [day] }, await searchVenues(place, { limit: 20 }));
 
     itinerary.days[idx] = day;
@@ -646,6 +653,13 @@ async function generate(event, db, ctl) {
       days: allDays.sort((a, b) => a.dayNumber - b.dayNumber),
       totalEstimatedCost: meta.totalEstimatedCost || submission.budget,
     };
+    // Food rules (Dec 31 2026): the trip page's Food tips card and the companion read these.
+    delete itinerary.foodTips;
+    if (hasFoodRules(submission.picksPlan)) {
+      itinerary.diet = diet.sanitizeDiet(submission.picksPlan.prefs.diet);
+      const tips = diet.sanitizeFoodTips(meta.foodTips);
+      if (tips) itinerary.foodTips = tips;
+    }
     // Route first: keep the confirmed route on the itinerary (PDF "Your route" section) and
     // tag each day with its base.
     if (route) {
@@ -717,7 +731,7 @@ async function generate(event, db, ctl) {
     });
 
     // Google: every named place checked; bad ones swapped (only place IDs are kept — Google terms).
-    const google = await googleCheck(itinerary, { route, destination: submission.destination, submissionId });
+    const google = await googleCheck(itinerary, { route, destination: submission.destination, submissionId, foodRules: submission.picksPlan?.prefs?.diet || [] });
     if (google) itinerary.googleCheck = { checked: google.checked, ok: google.ok, swapped: google.swapped, unverified: google.unverified.length };
 
     // Repaired or swapped days replace what the progress page showed; then the final touches.

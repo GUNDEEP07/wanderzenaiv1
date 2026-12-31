@@ -108,3 +108,11 @@ test('unpinned picks are never reported as wrong-day', () => {
   const { wrongDay } = sv.findMissingPicks([{ dayNumber: 3, eveningActivity: { activity: 'Evening walk in Gion' } }], plan);
   assert.equal(wrongDay.length, 0);
 });
+
+test('flight time slots travel with the plan to the generator (sanitised)', () => {
+  const sv = require(require('path').join(__dirname, '../../layers/shared/nodejs/selected-venues.js'));
+  const clean = sv.sanitizeSelectedVenues({ version: 2, picks: [], interests: [], flights: { arrive: 'evening', depart: '<script>' } }, 5);
+  require('node:assert/strict').deepEqual(clean.flights, { arrive: 'evening', depart: null });
+  require('node:assert/strict').deepEqual(sv.planPicks(clean, 5).flights, { arrive: 'evening', depart: null });
+  require('node:assert/strict').equal(sv.planPicks(sv.sanitizeSelectedVenues({ version: 2, picks: [], interests: [] }, 5), 5).flights, undefined);
+});

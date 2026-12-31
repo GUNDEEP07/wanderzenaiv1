@@ -67,6 +67,8 @@ function normalize(p) {
     address: p.shortFormattedAddress || null,
     location: p.location ? { lat: p.location.latitude, lng: p.location.longitude } : null,
     hours: p.regularOpeningHours?.weekdayDescriptions || null,
+    // Only when asked for (diet.js): Google's "serves vegetarian food", live only.
+    vegetarian: typeof p.servesVegetarianFood === 'boolean' ? p.servesVegetarianFood : null,
     photo,
   };
 }
@@ -199,11 +201,14 @@ const KM = (a, b) => {
   return Math.sqrt(x * x + y * y) * 6371;
 };
 
-/** Theme searches for a stop's must-see ideas (walks/views, cafés, gems). */
-function ideaQueries(place) {
+/**
+ * Theme searches for a stop's must-see ideas (walks/views, cafés, gems). With food rules
+ * (diet.js) the food search asks for places that fit ("halal cafes and restaurants in …").
+ */
+function ideaQueries(place, foodWord = '') {
   return [
     `scenic walks and viewpoints near ${place}`,
-    `local cafes and bakeries in ${place}`,
+    foodWord ? `${foodWord} cafes and restaurants in ${place}` : `local cafes and bakeries in ${place}`,
     `hidden gems and things to do in ${place}`,
   ];
 }
@@ -212,15 +217,20 @@ function ideaQueries(place) {
  * Must-see ideas for a stop: three theme searches near it, quality bar applied, at most ~40 km
  * away, de-duplicated, then interleaved so the list mixes walks, food and sights. Live only.
  */
-async function ideasNear({ name, country, lat, lng }, { perQuery = 8, count = 6, maxKm = 40, fetchImpl } = {}) {
+async function ideasNear({ name, country, lat, lng }, { perQuery = 8, count = 6, maxKm = 40, foodRules = [], fetchImpl } = {}) {
+  const diet = require('./diet');
+  const rules = diet.sanitizeDiet(foodRules);
   const place = [name, country].filter(Boolean).join(', ');
   const center = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
-  const lists = await Promise.all(ideaQueries(place).map((q) => searchText(q, {
-    fields: IDEA_FIELDS, pageSize: perQuery, bias: center ? { ...center, radiusM: maxKm * 1000 } : null, fetchImpl,
+  const fields = diet.wantsVegFlag(rules) ? [...IDEA_FIELDS, 'places.servesVegetarianFood'] : IDEA_FIELDS;
+  const lists = await Promise.all(ideaQueries(place, diet.searchWord(rules)).map((q) => searchText(q, {
+    fields, pageSize: perQuery, bias: center ? { ...center, radiusM: maxKm * 1000 } : null, fetchImpl,
   }).catch(() => [])));
   const seen = new Set();
   const clean = lists.map((list) => list.filter((p) => {
     if (seen.has(p.placeId) || !passesBar(p)) return false;
+    // Food rules: never suggest a place that clashes (a sight never does — conflicts() is name/type based).
+    if (rules.length && (FOOD_TYPE_RE.test(p.primaryType || '') || p.vegetarian === false) && diet.conflicts(p, rules)) return false;
     if (center && p.location && KM(center, p.location) > maxKm) return false;
     if (/^(locality|administrative_area|country|political|lodging|hotel)/.test(p.primaryType || '')) return false;
     seen.add(p.placeId);
@@ -254,6 +264,8 @@ const SAME_SITE = [
   [/ (historic |ancient |royal |imperial )?(citadel|imperial city|forbidden city|imperial palace|royal palace|dai noi|kinh thanh) /g, ' citadel '],
 ];
 const score = (p) => (p.rating || 4) * Math.log10(10 + (p.reviews || 0));
+/** Google types that are places to eat or drink (food rules only apply to these). */
+const FOOD_TYPE_RE = /restaurant|cafe|coffee|bakery|bar|pub|food|meal|diner|bistro|brewery|steak|barbecue|izakaya|ramen|sushi|tea_house|dessert|ice_cream/;
 
 /** Short-lived photo URL for a photo resource name (Place Photos). Live only — never store it. */
 async function photoUri(photoName, { maxWidthPx = 480, fetchImpl = fetch } = {}) {

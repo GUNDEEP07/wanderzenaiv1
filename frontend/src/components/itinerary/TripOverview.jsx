@@ -1,6 +1,7 @@
 import { plainText } from '../../utils/plainText';
 import { budgetRows, formatMoney, routeStops, toAmount } from '../../utils/tripPlan';
 import { useLegTimes, legKey, legText, usableLeg } from '../../api/googleTravel';
+import FoodTips from './FoodTips';
 
 const s = {
   card: { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 16, padding: '18px 18px', marginBottom: 16 },
@@ -106,6 +107,7 @@ export default function TripOverview({ itinerary, currency, onPickDay, onUnlock 
         </section>
       )}
 
+      <FoodTips itinerary={itinerary} />
       {itinerary?.practicalTips?.length > 0 && (
         <section style={s.card} aria-labelledby="wz-tips">
           <h2 id="wz-tips" style={s.heading}>Slow travel tips</h2>

@@ -33,7 +33,7 @@ const mapsUrl = (p, stop) => `https://www.google.com/maps/search/?api=1&query=${
  * unavailable or finds nothing.
  */
 function loadIdeas(stop, opts) {
-  return fetchGoogleIdeas(stop)
+  return fetchGoogleIdeas(stop, opts.diet)
     .then((ideas) => {
       if (!ideas.length) throw new Error('no Google ideas');
       return ideas.map((g) => ({
@@ -73,7 +73,7 @@ function dayTripIdeas(stop) {
   }).filter(Boolean);
 }
 
-export default function StepDays({ stops, startDate, travelStyles = [], currency = '', from = '', value, onChange, onSkip }) {
+export default function StepDays({ stops, startDate, travelStyles = [], currency = '', from = '', diet = [], value, onChange, onSkip }) {
   const picks = useMemo(() => (Array.isArray(value?.picks) ? value.picks : []), [value]);
   const [ideas, setIdeas] = useState({}); // stop label → { loading, error, places }
 
@@ -82,12 +82,12 @@ export default function StepDays({ stops, startDate, travelStyles = [], currency
     stops.forEach((stop, index) => {
       const label = labelOf(stop);
       setIdeas((m) => (m[label]?.places ? m : { ...m, [label]: { loading: true } }));
-      loadIdeas(stop, { index, startDate, travelStyles, currency, from })
+      loadIdeas(stop, { index, startDate, travelStyles, currency, from, diet })
         .then((places) => { if (live) setIdeas((m) => ({ ...m, [label]: { places } })); })
         .catch(() => { if (live) setIdeas((m) => ({ ...m, [label]: { error: true, places: [] } })); });
     });
     return () => { live = false; };
-  }, [stops.map(labelOf).join('|'), startDate, (travelStyles || []).join(','), currency, from]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stops.map(labelOf).join('|'), startDate, (travelStyles || []).join(','), currency, from, (diet || []).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = (next) => onChange({ version: 2, picks: next, interests: value?.interests || [] });
   const kept = (p, label) => picks.some((x) => x.destination === label && (keyOf(x) === keyOf(p) || nameKey(x) === nameKey(p)));

@@ -19,6 +19,7 @@
  */
 
 const { sanitizeHint, sanitizeAirports, routeAirports, airportLabel, ROUTE_AIRPORT_RULE } = require('./airports');
+const { sanitizeDiet, dietPromptText } = require('./diet');
 
 const MAX_BASES = 6;
 const MAX_DAY_TRIPS = 4;
@@ -192,7 +193,8 @@ const COMFORT_TEXT = {
 /**
  * Validate the "who's travelling" answers. Never throws.
  * @returns {{ adults: number, kids: number[], transferComfort: 'short'|'medium'|'long',
- *             overnightOk: boolean, notes: string|null }}
+ *             overnightOk: boolean, notes: string|null, diet: string[], dietNotes: string|null }}
+ * diet / dietNotes: the food rules (diet.js, Dec 31 2026).
  */
 /**
  * Traveller type when the optional Step 1 choice was skipped, from who's travelling
@@ -220,6 +222,8 @@ function sanitizePrefs(raw) {
     transferComfort: comfort,
     overnightOk: p.overnightOk === true && !kids.some(a => a < 6),
     notes: str(p.notes, 300),
+    diet: sanitizeDiet(p.diet),
+    dietNotes: str(p.dietNotes, 150),
   };
 }
 
@@ -241,7 +245,7 @@ function formatPrefsForItinerary(prefs) {
   return `
 
 WHO IS TRAVELLING — plan around this:
-${lines.join('\n')}`;
+${lines.join('\n')}${dietPromptText(prefs.diet, prefs.dietNotes)}`;
 }
 
 // ─── Proposing routes (POST /route-plan) ────────────────────────────────────

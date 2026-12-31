@@ -72,6 +72,9 @@ function lockItinerary(itinerary, { visibleDays = FREE_VISIBLE_DAYS } = {}) {
     ...(src.currency ? { currency: src.currency } : {}),
     // The trust strip's numbers (Dec 30 2026): counts across the whole trip, never the place names.
     ...(src.googleCheck ? { googleCheck: checkCounts(src.googleCheck) } : {}),
+    // Food rules + Food tips card (Dec 31 2026): about eating safely, so free trips keep them.
+    ...(Array.isArray(src.diet) && src.diet.length ? { diet: src.diet } : {}),
+    ...(src.foodTips ? { foodTips: src.foodTips } : {}),
     days: [...open, ...shut],
     locked: {
       visibleDays: open.length,

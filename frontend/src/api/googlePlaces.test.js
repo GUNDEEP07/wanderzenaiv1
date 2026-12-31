@@ -1,4 +1,4 @@
-import { hoursNote, minutesOf } from './googlePlaces';
+import { hoursNote, minutesOf, fetchGoogleIdeas, _clearGoogleIdeas } from './googlePlaces';
 
 test('minutesOf reads 12- and 24-hour times', () => {
   expect(minutesOf('5:45 AM - 9:30 AM')).toBe(345);
@@ -16,4 +16,15 @@ test('hoursNote: warns when the plan starts before Google opening hours (live Ho
   expect(hoursNote('Closed', '10:00 AM')).toMatch(/closed that day/);
   expect(hoursNote(null, '10:00 AM')).toBeNull();
   expect(hoursNote('9:00 AM – 5:00 PM', '')).toBeNull();
+});
+
+test('must-see ideas ask Google for food that fits the food rules (diet param), and cache per rules', async () => {
+  _clearGoogleIdeas();
+  const calls = [];
+  global.fetch = jest.fn(async (url) => { calls.push(String(url)); return { ok: true, json: async () => ({ ideas: [] }) }; });
+  await fetchGoogleIdeas({ name: 'Hanoi', country: 'Vietnam' }, ['halal', 'no_beef']);
+  await fetchGoogleIdeas({ name: 'Hanoi', country: 'Vietnam' });
+  expect(new URL(calls[0], 'https://x').searchParams.get('diet')).toBe('halal,no_beef');
+  expect(new URL(calls[1], 'https://x').searchParams.get('diet')).toBeNull();
+  delete global.fetch;
 });

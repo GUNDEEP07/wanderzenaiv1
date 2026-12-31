@@ -103,6 +103,13 @@ function tripBrief(submission, itinerary, { locked = false } = {}) {
   } else if (it.accommodation?.recommendation) {
     lines.push(`Stay: ${clip(it.accommodation.recommendation, 160)}`);
   }
+  // Food rules (Dec 31 2026): the companion must keep to them in every food answer.
+  if (Array.isArray(it.diet) && it.diet.length) {
+    const { dietLabel } = require('./diet');
+    lines.push(`FOOD RULES (follow in every food suggestion): ${dietLabel(it.diet)}`);
+  }
+  if (it.foodTips?.phrase) lines.push(`Food phrase: ${clip(it.foodTips.phrase, 160)}${it.foodTips.meaning ? ` (${clip(it.foodTips.meaning, 120)})` : ''}`);
+  if (Array.isArray(it.foodTips?.watchFor) && it.foodTips.watchFor.length) lines.push(`Food watch-outs: ${it.foodTips.watchFor.map((t) => clip(t, 140)).join(' | ')}`);
   if (Array.isArray(it.practicalTips) && it.practicalTips.length) lines.push(`Practical tips: ${it.practicalTips.slice(0, 8).map((t) => clip(t, 160)).join(' | ')}`);
   if (Array.isArray(it.avoidList) && it.avoidList.length) lines.push(`Skip: ${it.avoidList.slice(0, 6).map((t) => clip(t, 120)).join(' | ')}`);
   if (locked) lines.push('Note: this is a free trip. Only Day 1 is unlocked; later days show just their theme. The user can unlock every day from the trip page.');

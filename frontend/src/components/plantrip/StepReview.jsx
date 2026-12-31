@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { fetchPreview } from '../../api/itinerary';
 import { tripDatesText } from '../../utils/tripDates';
 import { priceLines } from '../../utils/plans';
+import { FLIGHT_SLOTS } from './StepStays';
+import { dietLabel } from './WhoIsTravelling';
 
 /**
  * Step 5 — Check your trip (Nov 2026 redesign). A summary of every step with an Edit link,
@@ -119,6 +121,8 @@ export default function StepReview({ form, set, onEditStep, submitError, account
   useEffect(() => { loadPreview(form); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const prefs = form.tripPrefs || {};
+  const slot = (k) => FLIGHT_SLOTS.find((t) => t.key === k)?.label.toLowerCase();
+  const flightsText = (ft) => [ft?.arrive && `You land in the ${slot(ft.arrive)}`.replace('in the late night', 'late at night'), ft?.depart && `fly home in the ${slot(ft.depart)}`.replace('in the late night', 'late at night')].filter(Boolean).join(' · ');
   const kids = (prefs.kids || []).length;
   const people = `${prefs.adults || 2} adult${(prefs.adults || 2) > 1 ? 's' : ''}${kids ? `, ${kids} child${kids > 1 ? 'ren' : ''}` : ''}`;
   const when = form.travelDate && form.travelDateEnd && !form.datesFlexible ? tripDatesText(form.travelDate, form.travelDateEnd) : `${form.days} days · dates not fixed`;
@@ -134,6 +138,7 @@ export default function StepReview({ form, set, onEditStep, submitError, account
           {form.destinations?.[0]?.name || '—'} · {when}<br />
           {people} · {PACE[form.travelPace] || 'Balanced'} pace{budget ? ` · ${budget}` : ''}
           {form.interests ? <><br /><span style={s.muted}>Enjoys: {form.interests}</span></> : null}
+          {(prefs.diet || []).length || prefs.dietNotes ? <><br /><span style={s.muted}>Food: {[dietLabel(prefs.diet), prefs.dietNotes].filter(Boolean).join(' · ')}</span></> : null}
         </p>
       </Section>
 
@@ -167,6 +172,7 @@ export default function StepReview({ form, set, onEditStep, submitError, account
           {form.alreadyBooked
             ? 'Already booked — we plan around them.'
             : (form.route?.bases || []).filter(b => b.stayType).map(b => `${b.stayType} (${b.name})`).join(' · ') || 'Suggested in your itinerary.'}
+          {flightsText(form.flightTimes) ? <><br /><span style={s.muted}>{flightsText(form.flightTimes)}</span></> : null}
         </p>
       </Section>
 

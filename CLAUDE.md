@@ -233,6 +233,18 @@ AI-powered slow-travel itinerary SaaS. Live at wanderzenai.com. Solo-maintained.
   /places/details). `layers/shared/nodejs/airports.js` `airportPromptText` plans Day 1 as arrival and the last day as
   departure (3 h before an international flight) — even with no airport data. Flight links (StepStays, BookingChecklist)
   search the airport codes (`useFlightAirports`), falling back to town names.
+- Flight times + food rules (Dec 31 2026, Gundeep chose: time slots on Stays & flights; Vegetarian / Vegan, Halal,
+  No pork / No beef, everywhere). FLIGHT TIMES: `StepStays` `FlightTimes` (Morning / Afternoon / Evening / Late night for
+  "You land" and "Your flight home leaves", also when already booked) → `form.flightTimes` → `selected_venues.flights`
+  (`sanitizeFlightTimes`, airports.js) → `picksPlan.flights` → `airportPromptText(…, times)` (`ARRIVE_PLAN` / `DEPART_PLAN`).
+  FOOD: `WhoIsTravelling` Food chips + "Other food needs" (≤150) → `tripPrefs.diet` / `dietNotes` (sanitizePrefs) →
+  `layers/shared/nodejs/diet.js` (one list: keys must match frontend `DIETS`, a jest test checks): `dietPromptText` in
+  every itinerary prompt (via formatPrefsForItinerary); `google-check` swaps clashing eateries (reason 'diet', name/type
+  regexes incl. Vietnamese, halal = no pork + no bars) and searches "halal / vegetarian / vegan restaurants in …"
+  (servesVegetarianFood asked only for vegetarian/vegan); no fitting swap → `foodRuleWarning` on the stop (StopRow note);
+  /places/ideas `?diet=`; overview writes `foodTips` (FOOD_TIPS_SCHEMA → `itinerary.foodTips`, `itinerary.diet`) →
+  `itinerary/FoodTips.jsx` (in TripOverview), PDF `foodSection`, companion brief. Free (locked) trips keep diet + foodTips.
+  Allergies: free text only, always "we can't guarantee a dish is safe".
 - Launch trust work (Dec 30 2026, Gundeep chose all four recommended options):
   Trust strip `components/itinerary/TrustStrip.jsx` at the top of every trip page, locked free trips included
   ("✓ 28 of 30 places confirmed on Google Maps · 2 swapped · longest transfer 1 h 11"): counts from

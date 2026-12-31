@@ -142,7 +142,9 @@ async function handlePlaceIdeas(event) {
   if (limited) return limited;
 
   try {
-    const ideas = await googlePlaces.ideasNear({ name, country, lat, lng });
+    // Food rules (diet.js): ?diet=halal,no_beef — unknown words are dropped.
+    const foodRules = require('/opt/nodejs/diet').sanitizeDiet(String(q.diet || '').split(',').map((w) => w.trim()));
+    const ideas = await googlePlaces.ideasNear({ name, country, lat, lng }, { foodRules });
     return respond(200, {
       source: 'google',
       ideas: ideas.map((p) => ({

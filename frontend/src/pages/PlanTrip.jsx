@@ -397,7 +397,7 @@ export default function PlanTrip() {
     });
     content = stops.length ? (
       <StepDays stops={stops} startDate={form.datesFlexible ? '' : form.travelDate} travelStyles={form.travelStyle}
-        currency={form.currency} from={form.userLocation || ''}
+        currency={form.currency} from={form.userLocation || ''} diet={form.tripPrefs?.diet || []}
         value={form.selected_venues} onChange={(sel) => setForm(f => ({ ...f, selected_venues: sel }))} onSkip={next} />
     ) : <p>Pick a route first.</p>;
   } else if (step === STEP_STAYS) {
@@ -413,6 +413,7 @@ export default function PlanTrip() {
         kids={(prefs.kids || []).length} travelStyles={form.travelStyle} currency={form.currency}
         budget={form.budget} budgetScope={form.budgetScope}
         stayChoices={form.stayChoices || {}} flightChoice={form.flightChoice || 'cheapest'} route={form.route}
+        flightTimes={form.flightTimes || null} onFlightTimes={(v) => setForm((f) => ({ ...f, flightTimes: v }))}
         onFlightChoice={(v) => set('flightChoice', v)}
         onStayChoice={(label, opt) => setForm(f => ({
           ...f,

@@ -24,7 +24,21 @@ export const CURATED_COUNTRIES = [
   { name: 'New Zealand', lat: -40.9, lng: 174.89 },
 ];
 
-export const DEFAULT_TRIP_PREFS = { adults: 2, kids: [], transferComfort: 'medium', overnightOk: false, notes: '' };
+export const DEFAULT_TRIP_PREFS = { adults: 2, kids: [], transferComfort: 'medium', overnightOk: false, notes: '', diet: [], dietNotes: '' };
+
+/**
+ * Food rules (Dec 31 2026, Gundeep chose these chips). Keys match backend diet.js DIET_KEYS — a test
+ * keeps them in step. They shape every meal, the Google restaurant swaps, must-see food ideas and
+ * the trip page's Food tips card.
+ */
+export const DIETS = [
+  { key: 'vegetarian', label: 'Vegetarian' },
+  { key: 'vegan', label: 'Vegan' },
+  { key: 'halal', label: 'Halal' },
+  { key: 'no_pork', label: 'No pork' },
+  { key: 'no_beef', label: 'No beef' },
+];
+export const dietLabel = (diet) => DIETS.filter((d) => (diet || []).includes(d.key)).map((d) => d.label).join(' · ');
 
 const COMFORT = [
   { val: 'short', label: 'Short hops', sub: '≤ 2.5 h between stops' },
@@ -56,6 +70,7 @@ const s = {
     background: sel ? 'rgba(0,212,170,0.1)' : 'rgba(255,255,255,0.04)', color: sel ? '#00d4aa' : '#fff',
   }),
   check: { display: 'flex', alignItems: 'center', gap: 8, color: 'rgba(255,255,255,0.75)', fontSize: '0.9rem', marginBottom: '1rem', cursor: 'pointer' },
+  input: { width: '100%', maxWidth: 420, padding: '0.6rem 0.9rem', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 10, color: '#fff', fontFamily: 'inherit', fontSize: '0.85rem', marginBottom: '0.4rem' },
   textarea: { width: '100%', padding: '0.75rem 1rem', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(0,212,170,0.2)', borderRadius: 10, color: '#fff', fontFamily: 'inherit', fontSize: '0.9rem', resize: 'vertical' },
 };
 
@@ -121,6 +136,36 @@ export function WhoIsTravelling({ value, onChange, part = 'all' }) {
           <button type="button" style={s.addKid} onClick={() => set({ kids: [...v.kids, 6], ...(youngest !== null && youngest < 6 ? { overnightOk: false } : {}) })}>
             + Add a child
           </button>
+        )}
+      </div>
+
+      <div style={{ ...s.row, alignItems: 'flex-start', marginBottom: '0.4rem' }} role="group" aria-label="Food">
+        <span style={{ ...s.rowLabel, paddingTop: 7 }}>Food</span>
+        <div style={{ ...s.chips, marginBottom: 0, flex: 1 }}>
+          {DIETS.map((d) => {
+            const on = v.diet.includes(d.key);
+            return (
+              <button type="button" key={d.key} aria-pressed={on} style={s.chip(on)}
+                onClick={() => set({ diet: on ? v.diet.filter((k) => k !== d.key) : [...v.diet, d.key] })}>
+                {d.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div style={{ paddingLeft: 92, marginBottom: '1rem' }}>
+        <input
+          style={s.input}
+          maxLength={150}
+          aria-label="Other food needs"
+          placeholder="Other food needs? e.g. no seafood, nut allergy"
+          value={v.dietNotes}
+          onChange={(e) => set({ dietNotes: e.target.value })}
+        />
+        {(v.diet.length > 0 || v.dietNotes) && (
+          <div style={{ ...s.hint, marginBottom: 0 }}>
+            Every meal and food stop will fit{v.dietNotes ? ', as far as we can tell' : ''}. For allergies, always check with the restaurant — we can’t guarantee a dish is safe.
+          </div>
         )}
       </div>
       </>)}
