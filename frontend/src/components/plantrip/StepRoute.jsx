@@ -158,13 +158,15 @@ export default function StepRoute({ form, route, options = [], optionsKey = null
   const times = useLegTimes(chosen && !browsing ? [bases] : shown.map((o) => o.bases));
 
   // Suggest routes on arrival, and again when the trip or the travellers changed.
+  // Also when "Choose a different route" finds no suggestions on screen (live Dec 31 2026: a plan
+  // restored from an earlier visit showed an empty list with no way to load the routes).
   useEffect(() => {
-    if (loading || chosen) return;
+    if (loading || (chosen && !browsing)) return;
     if (shown.length) return;
     if (asked.current === key) return; // don't loop on a failed request
     asked.current = key;
     onPlan({ more: false });
-  }, [key, loading, chosen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, loading, chosen, browsing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const update = (nextBases) => onChange({ ...chosen, bases: nextBases.map((b, i) => (i === 0 ? { ...b, transferIn: null } : b)) });
   const setDays = (i, delta) => update(bases.map((b, j) => (j === i ? { ...b, days: Math.max(1, Math.min(30, b.days + delta)) } : b)));

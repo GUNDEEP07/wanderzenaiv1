@@ -164,7 +164,7 @@ test('checkStopAirport: closed, old and planned airports never win (live Dec 31:
   ];
   const r = await airports.checkStopAirport(LP, null, { searchText });
   assert.equal(r.best.name, 'Luang Prabang International Airport');
-  assert.deepEqual(r.others.map((o) => o.name), ['Udomxai Airport']);
+  assert.deepEqual(r.others.map((o) => o.name), []); // Udomxai is small: not offered as an alternative
 });
 
 test('checkStopAirport: an international airport beats a slightly nearer domestic one, not a far one', async () => {
@@ -196,4 +196,20 @@ test('checkStopAirport: thousands of Google reviews count as a real airport when
   const LECCE = { name: 'Lecce', country: 'Italy', lat: 40.35, lng: 18.17 };
   const lecce = async () => [{ ...place(4, 'Aeroporto di Lecce - Lepore', 40.36, 18.29), reviews: 40 }, { ...place(5, 'Brindisi Airport', 40.66, 17.95), reviews: 9000 }];
   assert.equal((await airports.checkStopAirport(LECCE, null, { searchText: lecce })).best.name, 'Brindisi Airport');
+});
+
+test('checkStopAirport: alternatives are real airline airports, no duplicates (live Dec 31: Hanoi, Lan Ha Bay)', async () => {
+  const HANOI = { name: 'Hanoi', country: 'Vietnam', lat: 21.03, lng: 105.85 };
+  const searchText = async (q) => (q.startsWith('Noi Bai')
+    ? [{ ...place(1, 'Noi Bai International Airport', 21.22, 105.81, ['international_airport', 'airport']), reviews: 30000 }]
+    : [
+      { ...place(2, 'Cảng hàng không Hà Nội (Gia Lâm)', 21.04, 105.89), reviews: 60 },
+      { ...place(3, '河內機場', 21.221, 105.807), reviews: 20 },
+      { ...place(4, 'Hoa Lac Airport', 21.0, 105.5), reviews: 15 },
+      { ...place(5, 'Sân máy bay thủy phi cơ Hải Âu', 20.9, 106.9), reviews: 10 },
+      { ...place(6, 'Cat Bi International Airport', 20.82, 106.72, ['international_airport', 'airport']), reviews: 8000 },
+    ]);
+  const r = await airports.checkStopAirport(HANOI, { name: 'Noi Bai International Airport', code: 'HAN' }, { searchText });
+  assert.equal(r.best.name, 'Noi Bai International Airport');
+  assert.deepEqual(r.others.map((o) => o.name), ['Cat Bi International Airport']);
 });

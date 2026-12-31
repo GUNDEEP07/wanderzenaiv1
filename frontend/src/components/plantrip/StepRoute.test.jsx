@@ -217,3 +217,11 @@ test('route cards say which airports the trip flies into and home from', () => {
   expect(flightsLine([{ name: 'Kandy', airport: { code: 'CMB' } }, { name: 'Ella', airport: { code: 'CMB' } }])).toBe('Fly in and out of CMB');
   expect(flightsLine([{ name: 'Ubud' }])).toBe('');
 });
+
+test('"Choose a different route" with no suggestions on screen asks for them (restored plan, live Dec 31)', () => {
+  const onPlan = jest.fn();
+  render(<StepRoute {...props} route={route} options={[]} onPlan={onPlan} />);
+  expect(onPlan).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText(/Choose a different route/));
+  expect(onPlan).toHaveBeenCalledWith({ more: false });
+});

@@ -25,7 +25,7 @@ const MAX_KM = 400;
 /** Over this many hours from the airport, Day 1 / the last day is mostly the journey. */
 const FAR_HOURS = 3;
 /** Google "airports" that don't have passenger flights. */
-const NOT_PASSENGER_RE = /airstrip|airfield|heliport|helipad|helicopter|military|air ?base|air force|aero ?club|flying club|flying school|gliding|glider|seaplane base|skydiv|ultralight|cargo/i;
+const NOT_PASSENGER_RE = /airstrip|airfield|heliport|helipad|helicopter|military|air ?base|air force|aero ?club|flying club|flying school|gliding|glider|seaplane|thủy phi cơ|skydiv|ultralight|cargo/i;
 /**
  * Airports that aren't open (live test Dec 31 2026: "Old Luang Prabang Airport" beat the real one
  * 2 km further; Sapa's offered "Dự án Cảng hàng không Sapa" — the airport PROJECT).
@@ -220,6 +220,11 @@ async function checkStopAirport(stop, hint, { searchText, legTimes = null } = {}
   const list = [];
   for (const p of [hinted, ...byDistance].filter(Boolean)) {
     if (seen.has(p.placeId)) continue;
+    // The same airport under another name (live Dec 31 2026: "河內機場" next to Noi Bai).
+    if (list.some((q) => KM(q.location, p.location) < 3)) continue;
+    // Alternatives must be airports with airline flights (Hanoi was offered the Gia Lâm and Hoa Lac
+    // military fields). The best one may be smaller only when it is all there is.
+    if (list.length && !isInternational(p)) continue;
     seen.add(p.placeId);
     list.push({
       placeId: p.placeId,
