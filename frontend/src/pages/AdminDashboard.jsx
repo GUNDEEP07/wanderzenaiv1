@@ -276,7 +276,8 @@ export default function AdminDashboard() {
                     <div style={{ width: 90, fontSize: 13, color: '#fff' }}>{stage.stage}</div>
                     <div style={s.barBg}><div style={{ ...s.barFill(Math.round(100 * stage.count / (arr[0]?.count || 1))), background: `linear-gradient(90deg, #00d4aa, #00916a)`, opacity: 1 - i * 0.2 }} /></div>
                     <div style={{ width: 60, fontSize: 13, fontWeight: 700, color: '#00d4aa' }}>{stage.count?.toLocaleString()}</div>
-                    {i > 0 && arr[i-1]?.count > 0 && (
+                    {/* A drop only when the stage is smaller (Registered counts users, Submitted counts emails, so it can be larger). */}
+                    {i > 0 && arr[i-1]?.count > 0 && stage.count < arr[i-1].count && (
                       <div style={{ width: 50, fontSize: 10, color: '#ff6b6b' }}>-{Math.round(100 - 100 * stage.count / arr[i-1].count)}%</div>
                     )}
                   </div>

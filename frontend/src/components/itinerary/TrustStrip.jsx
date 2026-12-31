@@ -10,10 +10,11 @@ import { useLegTimes, legsOf, legKey, usableLeg, fastestMin, formatMinutes } fro
  */
 
 const s = {
-  strip: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 14px', margin: '0 0 16px', padding: '10px 14px', borderRadius: 12, background: 'rgba(0,212,170,0.07)', border: '1px solid rgba(0,212,170,0.25)', fontSize: 13, lineHeight: 1.45, color: 'rgba(255,255,255,0.85)' },
+  strip: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px', margin: '0 0 16px', padding: '10px 14px', borderRadius: 12, background: 'rgba(0,212,170,0.07)', border: '1px solid rgba(0,212,170,0.25)', fontSize: 13, lineHeight: 1.45, color: 'rgba(255,255,255,0.85)' },
   item: { display: 'inline-flex', alignItems: 'center', gap: 6 },
   tick: { color: '#00d4aa', fontWeight: 800 },
-  credit: { fontSize: 11, color: 'rgba(255,255,255,0.5)' },
+  dot: { color: 'rgba(255,255,255,0.4)' },
+  credit: { fontSize: 11, color: 'rgba(255,255,255,0.5)', marginLeft: 4 },
 };
 
 const num = (v) => (Array.isArray(v) ? v.length : Math.max(0, Number(v) || 0));
@@ -63,7 +64,7 @@ export default function TrustStrip({ itinerary }) {
     <p style={s.strip} aria-label="Checks on this plan">
       {facts.map((f, i) => (
         <span key={f.key} style={s.item}>
-          {i === 0 && <span aria-hidden="true" style={s.tick}>✓</span>}
+          {i === 0 ? <span aria-hidden="true" style={s.tick}>✓</span> : <span aria-hidden="true" style={s.dot}>·</span>}
           {i === 0 ? f.text.charAt(0).toUpperCase() + f.text.slice(1) : f.text}
         </span>
       ))}

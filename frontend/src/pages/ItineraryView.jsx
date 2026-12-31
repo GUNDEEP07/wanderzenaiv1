@@ -339,6 +339,8 @@ export default function ItineraryView() {
         <header style={{ paddingTop: 24 }}>
           <div style={s.kicker}>{data.days} days · {data.destination}{data.travelerType ? ` · ${data.travelerType}` : ''}</div>
           <h1 style={s.h1}>{itin?.title || `${data.destination} — ${data.days} day itinerary`}</h1>
+          {/* Right under the title, before the long summary (live check Dec 31: below it, it was easy to miss). */}
+          <TrustStrip itinerary={itin} />
           {itin?.summary && <p style={s.summary}>{plainText(itin.summary)}</p>}
           <div style={s.chips}>
             {data.travelDate && <span style={s.chip}>{shortDate(dateOf(1))} – {shortDate(dateOf(days.length || data.days))}</span>}
@@ -347,7 +349,6 @@ export default function ItineraryView() {
               ? <span style={{ ...s.chip, color: '#ffe27a', borderColor: 'rgba(255,217,61,0.35)' }}>Offline · saved copy</span>
               : savedOffline && <span style={{ ...s.chip, color: '#5eead4', borderColor: 'rgba(0,212,170,0.35)' }}>Saved on this device for offline</span>}
           </div>
-          <TrustStrip itinerary={itin} />
 
           <div style={s.actions}>
             {data.isOwner && data.hasPdf && (
