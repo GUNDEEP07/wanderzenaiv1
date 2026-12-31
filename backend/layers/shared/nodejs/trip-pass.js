@@ -8,7 +8,7 @@
  * they expire. Spending order everywhere (decideEntitlement, GET /entitlement, unlock):
  *   test account → Wanderer monthly (legacy subscribers) → Trip Pass (soonest expiry first)
  *   → purchased credit (never expires) → monthly free trip.
- * Spending is one atomic UPDATE on the chosen row (FOR UPDATE SKIP LOCKED), so parallel
+ * Spending is one atomic UPDATE on the chosen row (FOR UPDATE, waits for a parallel spend), so parallel
  * submits can never take more trips than a pass holds.
  */
 
@@ -55,24 +55,36 @@ async function grantPass(db, { email, trips, validDays, sessionId }) {
 
 /**
  * Take one trip from the pass that expires soonest. Null when there is none.
+ *
+ * FOR UPDATE (waits), NOT SKIP LOCKED: with SKIP LOCKED a second submit arriving while the first
+ * held the row saw "no pass" and was charged a credit or refused (CI race test, Dec 31 2026). After
+ * the wait Postgres re-checks trips_left on the updated row; if that pass just ran out, try the next.
  * @returns {Promise<null | { id: number, tripsLeft: number, expiresAt: string }>}
  */
 async function spendPass(db, email) {
   await ensureTripPasses(db);
-  const r = await db.query(
-    `UPDATE trip_passes SET trips_left = trips_left - 1
-     WHERE id = (
-       SELECT id FROM trip_passes
-       WHERE email = $1 AND trips_left > 0 AND expires_at > NOW()
-       ORDER BY expires_at, id
-       LIMIT 1
-       FOR UPDATE SKIP LOCKED
-     )
-     RETURNING id, trips_left, expires_at`,
-    [email]
-  );
-  const row = r.rows[0];
-  return row ? { id: row.id, tripsLeft: row.trips_left, expiresAt: new Date(row.expires_at).toISOString() } : null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const r = await db.query(
+      `UPDATE trip_passes SET trips_left = trips_left - 1
+       WHERE id = (
+         SELECT id FROM trip_passes
+         WHERE email = $1 AND trips_left > 0 AND expires_at > NOW()
+         ORDER BY expires_at, id
+         LIMIT 1
+         FOR UPDATE
+       ) AND trips_left > 0
+       RETURNING id, trips_left, expires_at`,
+      [email]
+    );
+    const row = r.rows[0];
+    if (row) return { id: row.id, tripsLeft: row.trips_left, expiresAt: new Date(row.expires_at).toISOString() };
+    const live = await db.query(
+      'SELECT 1 FROM trip_passes WHERE email = $1 AND trips_left > 0 AND expires_at > NOW() LIMIT 1',
+      [email]
+    );
+    if (!live.rows.length) return null;
+  }
+  return null;
 }
 
 /** Give one trip back to a pass (failed generation or a submission that was never stored). */
